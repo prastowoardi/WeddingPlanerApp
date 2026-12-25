@@ -1,7 +1,6 @@
 import { Redirect } from 'expo-router';
-import { Heart } from 'lucide-react-native';
 import React from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ErrorBanner } from '@/components/UI';
@@ -15,9 +14,12 @@ export default function IndexGate() {
     return (
       <SafeAreaView style={styles.splash}>
         <View style={styles.center}>
-          <View style={styles.mark}>
-            <Heart size={32} color="#FFFFFF" fill={Colors.heroAccent} strokeWidth={1.6} />
-          </View>
+          <Image
+            source={require('../assets/images/splash-icon.png')}
+            style={styles.emblem}
+            resizeMode="contain"
+            accessibilityLabel="Logo Wedding Planner"
+          />
           <Text style={styles.brand}>Wedding Planner</Text>
           <Text style={styles.tagline}>Your Wedding Journey, Beautifully Organized.</Text>
           <ActivityIndicator style={styles.spinner} color={Colors.primaryButton} size="small" />
@@ -55,7 +57,7 @@ export default function IndexGate() {
 const styles = StyleSheet.create({
   splash: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: '#F5F1E6',
   },
   center: {
     flex: 1,
@@ -63,14 +65,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: Spacing.xxl,
   },
-  mark: {
-    width: 76,
-    height: 76,
-    borderRadius: 24,
-    backgroundColor: Colors.heroBg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.xl,
+  emblem: {
+    width: 180,
+    height: 180,
+    marginBottom: Spacing.md,
   },
   brand: {
     fontFamily: Fonts.bold,

@@ -14,7 +14,7 @@
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F7F2EA"
+      "backgroundColor": "#F5F1E6"
     },
     "ios": {
       "supportsTablet": true,
@@ -30,7 +30,7 @@
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundColor": "#F7F2EA"
+        "backgroundColor": "#294A37"
       },
       "permissions": [
         "android.permission.CAMERA",
@@ -53,9 +53,9 @@
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 160,
+          "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#F7F2EA"
+          "backgroundColor": "#F5F1E6"
         }
       ],
       [

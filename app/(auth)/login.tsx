@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
-import { Eye, EyeOff, Heart } from 'lucide-react-native';
+import { Eye, EyeOff } from 'lucide-react-native';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/Screen';
 import { AppButton, AppInput, ErrorBanner } from '@/components/UI';
@@ -44,9 +44,11 @@ export default function LoginScreen() {
   return (
     <Screen edges={['top', 'bottom']} bottomPadding={Spacing.xxl}>
       <View style={styles.hero}>
-        <View style={styles.logoBox}>
-          <Heart size={28} color="#FFFFFF" fill={Colors.heroAccent} strokeWidth={1.6} />
-        </View>
+        <Image
+          source={require('../../assets/images/icon.png')}
+          style={styles.logoImg}
+          accessibilityLabel="Logo Wedding Planner"
+        />
         <Text style={Typography.h1}>Selamat Datang</Text>
         <Text style={[Typography.body, styles.subtitle]}>
           Masuk untuk melanjutkan rencana hari bahagia Anda.
@@ -126,13 +128,10 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xxxl,
     marginBottom: Spacing.xxl,
   },
-  logoBox: {
-    width: 64,
-    height: 64,
+  logoImg: {
+    width: 76,
+    height: 76,
     borderRadius: Radius.xl,
-    backgroundColor: Colors.heroBg,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginBottom: Spacing.lg,
   },
   subtitle: {
