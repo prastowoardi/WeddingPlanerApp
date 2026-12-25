@@ -103,6 +103,18 @@ export interface ExpenseItem {
   notes?: string;
 }
 
+export interface CateringStallItem {
+  id: string;
+  name: string;
+  price: number;
+}
+
+export interface CateringDetail {
+  buffetMenu?: string;
+  buffetPrice: number;
+  stalls: CateringStallItem[];
+}
+
 export interface VendorItem {
   id: string;
   name: string;
@@ -114,6 +126,7 @@ export interface VendorItem {
   notes?: string;
   favorite: boolean;
   bookingStatus: VendorBookingStatus;
+  catering?: CateringDetail;
   isSample?: boolean;
 }
 
