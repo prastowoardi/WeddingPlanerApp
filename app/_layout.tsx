@@ -12,6 +12,7 @@ import React, { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { OtaUpdatePrompt } from '@/components/OtaUpdatePrompt';
 import { Colors } from '@/constants/theme';
 import { WeddingProvider } from '@/context/WeddingContext';
 
@@ -59,6 +60,7 @@ export default function RootLayout() {
             <Stack.Screen name="notifications" options={{ animation: 'slide_from_right' }} />
             <Stack.Screen name="collaboration" options={{ animation: 'slide_from_right' }} />
           </Stack>
+          <OtaUpdatePrompt />
         </WeddingProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -55,6 +55,56 @@ export async function getOtaInfo(): Promise<OtaInfo> {
   };
 }
 
+export async function isOtaUpdateAvailable(): Promise<boolean> {
+  const Updates = await loadUpdatesModule();
+  if (!Updates || __DEV__ || !Updates.isEnabled) return false;
+  try {
+    const check = await Updates.checkForUpdateAsync();
+    return Boolean(check.isAvailable);
+  } catch {
+    return false;
+  }
+}
+
+export async function downloadAndReloadOtaUpdate(): Promise<OtaCheckResult> {
+  if (Platform.OS === 'web') {
+    return {
+      status: 'unavailable',
+      message: 'Pembaruan OTA hanya berlaku pada aplikasi Android dan iOS hasil build EAS.',
+    };
+  }
+
+  const Updates = await loadUpdatesModule();
+  if (!Updates || __DEV__ || !Updates.isEnabled) {
+    return {
+      status: 'unavailable',
+      message:
+        'Mode pengembangan/Expo Go tidak menjalankan OTA. Setelah build APK/IPA lewat EAS, tombol ini akan mengecek dan mengunduh bundle terbaru.',
+    };
+  }
+
+  try {
+    const fetched = await Updates.fetchUpdateAsync();
+    if (fetched.isNew) {
+      await Updates.reloadAsync();
+      return {
+        status: 'updated',
+        message: 'Pembaruan diunduh dan aplikasi sedang dimuat ulang.',
+      };
+    }
+    return {
+      status: 'up-to-date',
+      message: 'Tidak ada bundel baru yang perlu dipasang.',
+    };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Gagal mengunduh pembaruan.';
+    return {
+      status: 'error',
+      message: `Gagal mengunduh pembaruan OTA: ${detail}`,
+    };
+  }
+}
+
 export async function checkAndApplyOtaUpdate(): Promise<OtaCheckResult> {
   if (Platform.OS === 'web') {
     return {
@@ -80,20 +130,7 @@ export async function checkAndApplyOtaUpdate(): Promise<OtaCheckResult> {
         message: 'Aplikasi sudah memakai versi OTA terbaru.',
       };
     }
-
-    const fetched = await Updates.fetchUpdateAsync();
-    if (fetched.isNew) {
-      await Updates.reloadAsync();
-      return {
-        status: 'updated',
-        message: 'Pembaruan diunduh dan aplikasi sedang dimuat ulang.',
-      };
-    }
-
-    return {
-      status: 'up-to-date',
-      message: 'Tidak ada bundel baru yang perlu dipasang.',
-    };
+    return await downloadAndReloadOtaUpdate();
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'Gagal menghubungi server pembaruan.';
     return {

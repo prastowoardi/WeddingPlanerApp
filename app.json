@@ -73,7 +73,7 @@
     },
     "updates": {
       "enabled": true,
-      "checkAutomatically": "ON_LOAD",
+      "checkAutomatically": "NEVER",
       "fallbackToCacheTimeout": 0,
       "url": "https://u.expo.dev/85818a03-188b-44a1-bc26-e56a1b50fcfe",
       "requestHeaders": {

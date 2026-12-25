@@ -524,6 +524,7 @@ export function ConfirmDialog({
   confirmLabel = 'Hapus',
   cancelLabel = 'Batal',
   danger = true,
+  confirmLoading = false,
   onConfirm,
   onCancel,
 }: {
@@ -533,6 +534,7 @@ export function ConfirmDialog({
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  confirmLoading?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -541,13 +543,17 @@ export function ConfirmDialog({
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onCancel}
+      onRequestClose={() => {
+        if (!confirmLoading) onCancel();
+      }}
       statusBarTranslucent
     >
       <View style={styles.dialogOverlay}>
         <Pressable
           style={styles.modalBackdrop}
-          onPress={onCancel}
+          onPress={() => {
+            if (!confirmLoading) onCancel();
+          }}
           accessibilityRole="button"
           accessibilityLabel="Tutup dialog"
         />
@@ -558,6 +564,7 @@ export function ConfirmDialog({
             <AppButton
               label={cancelLabel}
               variant="secondary"
+              disabled={confirmLoading}
               onPress={onCancel}
               fullWidth={false}
               style={styles.dialogBtn}
@@ -565,6 +572,7 @@ export function ConfirmDialog({
             <AppButton
               label={confirmLabel}
               variant={danger ? 'danger' : 'primary'}
+              loading={confirmLoading}
               onPress={onConfirm}
               fullWidth={false}
               style={styles.dialogBtn}
