@@ -2,7 +2,7 @@ import { Check, ListChecks, Trash2 } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { AnimatedCheckPop, AnimatedEntrance, triggerHaptic } from '@/components/Motion';
+import { AnimatedCheckPop, triggerHaptic } from '@/components/Motion';
 import { Screen } from '@/components/Screen';
 import {
   AppButton,
@@ -220,15 +220,13 @@ export default function TasksScreen() {
           subtitle={`${progress.completed} dari ${progress.total} tugas selesai`}
         />
 
-        <AnimatedEntrance delay={40}>
-          <Card tone="sage" elevated={false} style={styles.progressBox}>
-            <View style={styles.progressRow}>
-              <Text style={Typography.bodyMedium}>Progres Keseluruhan</Text>
-              <Text style={styles.progressPct}>{progress.percent}%</Text>
-            </View>
-            <ProgressBar percent={progress.percent} height={10} />
-          </Card>
-        </AnimatedEntrance>
+        <Card tone="sage" elevated={false} style={styles.progressBox}>
+          <View style={styles.progressRow}>
+            <Text style={Typography.bodyMedium}>Progres Keseluruhan</Text>
+            <Text style={styles.progressPct}>{progress.percent}%</Text>
+          </View>
+          <ProgressBar percent={progress.percent} height={10} />
+        </Card>
 
         <TextInput
           value={query}

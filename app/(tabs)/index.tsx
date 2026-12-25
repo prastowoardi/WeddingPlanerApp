@@ -18,7 +18,6 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   AnimatedCheckPop,
-  AnimatedEntrance,
   PressableScale,
   triggerHaptic,
 } from '@/components/Motion';
@@ -183,7 +182,6 @@ export default function HomeScreen() {
       {storageError ? <ErrorBanner message={storageError} onDismiss={clearStorageError} /> : null}
 
       {/* Deep Forest Sage focal countdown hero */}
-      <AnimatedEntrance delay={0} offsetY={8} duration={240}>
         <PressableScale
           scaleTo={0.98}
           haptic="selection"
@@ -246,10 +244,8 @@ export default function HomeScreen() {
           </View>
           </Card>
         </PressableScale>
-      </AnimatedEntrance>
 
       {/* Budget overview card with dual committed/paid bar */}
-      <AnimatedEntrance delay={50} offsetY={8} duration={240}>
         <PressableScale
           scaleTo={0.98}
           haptic="selection"
@@ -319,10 +315,8 @@ export default function HomeScreen() {
           </View>
           </Card>
         </PressableScale>
-      </AnimatedEntrance>
 
       {/* Upcoming tasks */}
-      <AnimatedEntrance delay={90} offsetY={8} duration={240}>
       <SectionLabel
         title="TUGAS TERDEKAT"
         action={
@@ -390,11 +384,9 @@ export default function HomeScreen() {
         </View>
       )}
 
-      </AnimatedEntrance>
-
       {/* Upcoming events if any */}
       {upcomingEvents.length > 0 ? (
-        <AnimatedEntrance delay={105} offsetY={8} duration={240} style={styles.eventsWrap}>
+        <View style={styles.eventsWrap}>
           <SectionLabel
             title="JADWAL MENDATANG"
             action={
@@ -427,11 +419,10 @@ export default function HomeScreen() {
               </PressableScale>
             ))}
           </Card>
-        </AnimatedEntrance>
+        </View>
       ) : null}
 
       {/* Quick access grid with distinct tinted icon badges */}
-      <AnimatedEntrance delay={120} offsetY={8} duration={240}>
       <SectionLabel title="FITUR LAINNYA" />
       <View style={styles.quickGrid}>
         {quickItems.map((item) => {
@@ -458,7 +449,6 @@ export default function HomeScreen() {
           );
         })}
       </View>
-      </AnimatedEntrance>
     </Screen>
   );
 }

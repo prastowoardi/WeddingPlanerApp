@@ -17,7 +17,6 @@ import {
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { AnimatedEntrance } from '@/components/Motion';
 import { Screen } from '@/components/Screen';
 import {
   AppButton,
@@ -163,7 +162,6 @@ export default function ProfileScreen() {
     <Screen bottomPadding={124}>
       <PageHeader title="Profil" />
 
-      <AnimatedEntrance delay={40}>
       <Card tone="hero" style={styles.identityCard}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initials}</Text>
@@ -186,7 +184,6 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Card>
-      </AnimatedEntrance>
 
       <SectionLabel title="PERNIKAHAN & KOLABORASI" />
       <Card style={styles.menuCard}>
@@ -277,7 +274,9 @@ export default function ProfileScreen() {
             <Text style={Typography.bodyMedium}>Wedding Planner v{otaInfo?.appVersion ?? '1.0.0'}</Text>
             <Text style={Typography.caption}>
               {otaInfo?.isSupportedRuntime
-                ? 'Pembaruan otomatis (OTA) siap digunakan'
+                ? otaInfo.isEmbeddedLaunch
+                  ? 'Versi bawaan APK · Pembaruan OTA aktif'
+                  : 'Pembaruan OTA aktif terpasang'
                 : 'Pembaruan OTA aktif pada build APK/IPA'}
             </Text>
           </View>

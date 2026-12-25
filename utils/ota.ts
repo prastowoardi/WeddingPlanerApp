@@ -26,7 +26,9 @@ async function loadUpdatesModule() {
 }
 
 export async function getOtaInfo(): Promise<OtaInfo> {
-  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
+  const otaVersion = process.env.EXPO_PUBLIC_OTA_VERSION?.trim();
+  const baseVersion = Constants.expoConfig?.version ?? '1.0.0';
+  const appVersion = otaVersion || baseVersion;
   const configuredChannel =
     (Constants.expoConfig?.updates as { requestHeaders?: Record<string, string> } | undefined)
       ?.requestHeaders?.['expo-channel-name'] ?? 'production';
@@ -36,7 +38,7 @@ export async function getOtaInfo(): Promise<OtaInfo> {
     return {
       isSupportedRuntime: false,
       appVersion,
-      runtimeVersion: appVersion,
+      runtimeVersion: baseVersion,
       channel: configuredChannel,
       updateId: null,
       createdAt: null,
@@ -47,7 +49,7 @@ export async function getOtaInfo(): Promise<OtaInfo> {
   return {
     isSupportedRuntime: true,
     appVersion,
-    runtimeVersion: Updates.runtimeVersion ?? appVersion,
+    runtimeVersion: Updates.runtimeVersion ?? baseVersion,
     channel: Updates.channel || configuredChannel,
     updateId: Updates.updateId ?? null,
     createdAt: Updates.createdAt ? Updates.createdAt.toISOString() : null,

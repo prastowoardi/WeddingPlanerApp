@@ -2,7 +2,7 @@ import { Check, Pencil, Trash2, Wallet } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { AnimatedEntrance, triggerHaptic } from '@/components/Motion';
+import { triggerHaptic } from '@/components/Motion';
 import { Screen } from '@/components/Screen';
 import {
   AppButton,
@@ -162,7 +162,6 @@ export default function BudgetScreen() {
       <Screen bottomPadding={188}>
         <PageHeader title="Anggaran" subtitle="Pantau alokasi, DP, dan sisa dana." />
 
-        <AnimatedEntrance delay={40}>
         <Card tone="hero" style={styles.summaryCard}>
           <View style={styles.summaryTop}>
             <View style={{ flex: 1 }}>
@@ -217,7 +216,6 @@ export default function BudgetScreen() {
             </Text>
           </View>
         </Card>
-        </AnimatedEntrance>
 
         {byCategory.length > 0 ? (
           <View style={styles.section}>
