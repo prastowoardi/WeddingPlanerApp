@@ -25,7 +25,8 @@ export type VendorCategory =
   | 'Makeup Artist'
   | 'Busana'
   | 'Hiburan'
-  | 'Undangan';
+  | 'Undangan'
+  | (string & {});
 
 export type VendorBookingStatus = 'Belum Dipesan' | 'Diminta' | 'Terkonfirmasi';
 

@@ -75,10 +75,29 @@ export default function VendorsScreen() {
   const [contact, setContact] = useState('');
   const [bookingStatus, setBookingStatus] = useState<VendorBookingStatus>('Belum Dipesan');
   const [notes, setNotes] = useState('');
+  const [useCustomCategory, setUseCustomCategory] = useState(false);
+  const [customCategory, setCustomCategory] = useState('');
   const [buffetMenu, setBuffetMenu] = useState('');
   const [buffetPriceRaw, setBuffetPriceRaw] = useState('');
   const [stalls, setStalls] = useState<StallDraft[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const allCategories = useMemo<VendorCategory[]>(() => {
+    const seen = new Set(CATEGORIES.map((c) => c.toLowerCase()));
+    const extra: VendorCategory[] = [];
+    for (const v of state.vendors) {
+      const cat = (v.category ?? '').trim();
+      if (cat && !seen.has(cat.toLowerCase())) {
+        seen.add(cat.toLowerCase());
+        extra.push(cat);
+      }
+    }
+    return [...CATEGORIES, ...extra];
+  }, [state.vendors]);
+
+  const effectiveCategory: VendorCategory = useCustomCategory
+    ? customCategory.trim()
+    : category;
 
   const buffetPriceNum = parseCurrencyInput(buffetPriceRaw);
   const stallsTotalNum = stalls.reduce((sum, s) => sum + parseCurrencyInput(s.priceRaw), 0);
@@ -123,6 +142,8 @@ export default function VendorsScreen() {
     setContact('');
     setBookingStatus('Belum Dipesan');
     setNotes('');
+    setUseCustomCategory(false);
+    setCustomCategory('');
     setBuffetMenu('');
     setBuffetPriceRaw('');
     setStalls([]);
@@ -134,6 +155,8 @@ export default function VendorsScreen() {
     setEditing(v);
     setName(v.name);
     setCategory(v.category);
+    setUseCustomCategory(false);
+    setCustomCategory('');
     setLocation(v.location);
     setPriceRaw(formatNumberInput(String(Math.round(v.priceStart))));
     setPackageSummary(v.packageSummary);
@@ -173,19 +196,20 @@ export default function VendorsScreen() {
     const next: Record<string, string> = {};
     if (!name.trim()) next.name = 'Nama vendor wajib diisi.';
     if (!location.trim()) next.location = 'Kota/lokasi vendor wajib diisi.';
+    if (!effectiveCategory) next.category = 'Nama kategori baru wajib diisi.';
 
-    const cleanedStalls =
-      category === 'Katering'
-        ? stalls
-            .map((s) => ({
-              id: s.id,
-              name: s.name.trim(),
-              price: parseCurrencyInput(s.priceRaw),
-            }))
-            .filter((s) => s.name.length > 0 || s.price > 0)
-        : [];
+    const isCatering = effectiveCategory === 'Katering';
+    const cleanedStalls = isCatering
+      ? stalls
+          .map((s) => ({
+            id: s.id,
+            name: s.name.trim(),
+            price: parseCurrencyInput(s.priceRaw),
+          }))
+          .filter((s) => s.name.length > 0 || s.price > 0)
+      : [];
 
-    if (category === 'Katering' && cleanedStalls.some((s) => !s.name && s.price > 0)) {
+    if (isCatering && cleanedStalls.some((s) => !s.name && s.price > 0)) {
       next.catering = 'Isi nama untuk setiap stall yang memiliki harga.';
     }
 
@@ -195,17 +219,16 @@ export default function VendorsScreen() {
     }
 
     const hasCateringDetail =
-      category === 'Katering' &&
+      isCatering &&
       (buffetMenu.trim().length > 0 || buffetPriceNum > 0 || cleanedStalls.length > 0);
-    const totalFromCatering =
-      category === 'Katering'
-        ? buffetPriceNum + cleanedStalls.reduce((sum, s) => sum + s.price, 0)
-        : 0;
+    const totalFromCatering = isCatering
+      ? buffetPriceNum + cleanedStalls.reduce((sum, s) => sum + s.price, 0)
+      : 0;
     const price = totalFromCatering > 0 ? totalFromCatering : parseCurrencyInput(priceRaw);
 
     const payload = {
       name: name.trim(),
-      category,
+      category: effectiveCategory,
       location: location.trim(),
       priceStart: price,
       packageSummary: packageSummary.trim() || 'Detail paket belum diisi.',
@@ -253,7 +276,7 @@ export default function VendorsScreen() {
             active={catFilter === 'Favorit'}
             onPress={() => setCatFilter('Favorit')}
           />
-          {CATEGORIES.map((c) => (
+          {allCategories.map((c) => (
             <Chip key={c} label={c} active={catFilter === c} onPress={() => setCatFilter(c)} />
           ))}
         </ScrollView>
@@ -545,12 +568,42 @@ export default function VendorsScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.hChips}
         >
-          {CATEGORIES.map((c) => (
-            <Chip key={c} label={c} active={category === c} onPress={() => setCategory(c)} />
+          {allCategories.map((c) => (
+            <Chip
+              key={c}
+              label={c}
+              active={!useCustomCategory && category === c}
+              onPress={() => {
+                setUseCustomCategory(false);
+                setCategory(c);
+                if (errors.category) setErrors((p) => ({ ...p, category: '' }));
+              }}
+            />
           ))}
+          <Chip
+            label="+ Kategori Lain"
+            active={useCustomCategory}
+            onPress={() => {
+              setUseCustomCategory(true);
+              if (errors.category) setErrors((p) => ({ ...p, category: '' }));
+            }}
+          />
         </ScrollView>
 
-        {category === 'Katering' ? (
+        {useCustomCategory ? (
+          <AppInput
+            label="Nama Kategori Baru"
+            placeholder="Contoh: Souvenir, Seserahan, MC"
+            value={customCategory}
+            onChangeText={(t) => {
+              setCustomCategory(t);
+              if (errors.category) setErrors((p) => ({ ...p, category: '' }));
+            }}
+            error={errors.category}
+          />
+        ) : null}
+
+        {effectiveCategory === 'Katering' ? (
           <View style={styles.cateringSection}>
             <Card tone="muted" elevated={false} style={styles.cateringCard}>
               <Text style={Typography.bodyMedium}>Prasmanan (1 Paket)</Text>
@@ -652,18 +705,18 @@ export default function VendorsScreen() {
         ) : null}
 
         <AppInput
-          label={category === 'Katering' && cateringTotalNum > 0 ? 'Harga Mulai (otomatis dari detail katering)' : 'Harga Mulai (Rp)'}
+          label={effectiveCategory === 'Katering' && cateringTotalNum > 0 ? 'Harga Mulai (otomatis dari detail katering)' : 'Harga Mulai (Rp)'}
           placeholder="15.000.000"
           value={
-            category === 'Katering' && cateringTotalNum > 0
+            effectiveCategory === 'Katering' && cateringTotalNum > 0
               ? formatNumberInput(String(Math.round(cateringTotalNum)))
               : priceRaw
           }
           onChangeText={(t) => setPriceRaw(formatNumberInput(t))}
           keyboardType="number-pad"
-          editable={!(category === 'Katering' && cateringTotalNum > 0)}
+          editable={!(effectiveCategory === 'Katering' && cateringTotalNum > 0)}
           hint={
-            category === 'Katering'
+            effectiveCategory === 'Katering'
               ? 'Jika prasmanan atau stall diisi, harga mulai otomatis dihitung dari totalnya.'
               : undefined
           }
