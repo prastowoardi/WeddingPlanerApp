@@ -1,4 +1,4 @@
-import { Check, ListChecks, Trash2 } from 'lucide-react-native';
+import { Check, ListChecks, Search, SlidersHorizontal, Trash2, X } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
@@ -48,6 +48,7 @@ export default function TasksScreen() {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Semua' | 'Aktif' | 'Selesai'>('Semua');
   const [categoryFilter, setCategoryFilter] = useState<'Semua' | TaskCategory>('Semua');
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<TaskItem | null>(null);
@@ -228,51 +229,93 @@ export default function TasksScreen() {
           <ProgressBar percent={progress.percent} height={10} />
         </Card>
 
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Cari tugas atau penanggung jawab..."
-          placeholderTextColor={Colors.textSecondary}
-          accessibilityLabel="Cari tugas"
-          style={styles.searchInput}
-        />
-
-        <View style={styles.statusTabs}>
-          {(['Semua', 'Aktif', 'Selesai'] as const).map((tab) => (
-            <Chip
-              key={tab}
-              label={tab}
-              active={statusFilter === tab}
-              onPress={() => setStatusFilter(tab)}
+        <View style={styles.searchRow}>
+          <View style={styles.searchBox}>
+            <Search size={18} color={Colors.textSecondary} strokeWidth={2} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Cari tugas atau penanggung jawab..."
+              placeholderTextColor={Colors.textSecondary}
+              accessibilityLabel="Cari tugas"
+              style={styles.searchInput}
             />
-          ))}
+            {query.length > 0 ? (
+              <Pressable
+                onPress={() => setQuery('')}
+                accessibilityRole="button"
+                accessibilityLabel="Hapus pencarian"
+                style={styles.searchClearBtn}
+              >
+                <X size={16} color={Colors.textSecondary} strokeWidth={2.2} />
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => setFilterSheetOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              categoryFilter === 'Semua'
+                ? 'Filter kategori tugas'
+                : `Filter kategori aktif: ${categoryFilter}`
+            }
+            style={[
+              styles.filterBtn,
+              categoryFilter !== 'Semua' && styles.filterBtnActive,
+            ]}
+          >
+            <SlidersHorizontal
+              size={18}
+              color={categoryFilter !== 'Semua' ? '#FFFFFF' : Colors.textPrimary}
+              strokeWidth={2.1}
+            />
+            {categoryFilter !== 'Semua' ? <View style={styles.filterDot} /> : null}
+          </Pressable>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.categoryScroll}
-        >
-          <Chip
-            label="Semua Kategori"
-            active={categoryFilter === 'Semua'}
-            onPress={() => setCategoryFilter('Semua')}
-          />
-          {CATEGORIES.map((cat) => (
-            <Chip
-              key={cat}
-              label={cat}
-              active={categoryFilter === cat}
-              onPress={() => setCategoryFilter(cat)}
-            />
-          ))}
-        </ScrollView>
+        <View style={styles.segmentedTrack} accessibilityRole="tablist">
+          {(['Semua', 'Aktif', 'Selesai'] as const).map((tab) => {
+            const active = statusFilter === tab;
+            return (
+              <Pressable
+                key={tab}
+                onPress={() => {
+                  triggerHaptic('selection');
+                  setStatusFilter(tab);
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={[styles.segmentedItem, active && styles.segmentedItemActive]}
+              >
+                <Text
+                  style={[styles.segmentedText, active && styles.segmentedTextActive]}
+                  numberOfLines={1}
+                >
+                  {tab}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
         {hasFilter && state.tasks.length > 0 ? (
           <View style={styles.filterSummary}>
-            <Text style={Typography.caption}>Menampilkan {filtered.length} tugas</Text>
+            <View style={styles.activeFilterLeft}>
+              {categoryFilter !== 'Semua' ? (
+                <Pressable
+                  onPress={() => setCategoryFilter('Semua')}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Hapus filter kategori ${categoryFilter}`}
+                  style={styles.activeCategoryPill}
+                >
+                  <Text style={styles.activeCategoryText}>{categoryFilter}</Text>
+                  <X size={13} color={Colors.primaryDark} strokeWidth={2.4} />
+                </Pressable>
+              ) : null}
+              <Text style={Typography.caption}>{filtered.length} tugas</Text>
+            </View>
             <Pressable onPress={resetFilters} accessibilityRole="button" style={styles.resetBtn}>
-              <Text style={styles.resetText}>Reset filter</Text>
+              <Text style={styles.resetText}>Reset</Text>
             </Pressable>
           </View>
         ) : null}
@@ -405,6 +448,41 @@ export default function TasksScreen() {
         />
       </BottomSheet>
 
+      <BottomSheet
+        visible={filterSheetOpen}
+        onClose={() => setFilterSheetOpen(false)}
+        title="Filter Kategori"
+        footer={
+          <AppButton
+            label="Terapkan"
+            onPress={() => setFilterSheetOpen(false)}
+          />
+        }
+      >
+        <Text style={styles.fieldLabel}>Pilih Kategori Tugas</Text>
+        <View style={styles.wrapChips}>
+          <Chip
+            label="Semua Kategori"
+            active={categoryFilter === 'Semua'}
+            onPress={() => {
+              setCategoryFilter('Semua');
+              setFilterSheetOpen(false);
+            }}
+          />
+          {CATEGORIES.map((cat) => (
+            <Chip
+              key={cat}
+              label={cat}
+              active={categoryFilter === cat}
+              onPress={() => {
+                setCategoryFilter(cat);
+                setFilterSheetOpen(false);
+              }}
+            />
+          ))}
+        </View>
+      </BottomSheet>
+
       <ConfirmDialog
         visible={Boolean(deleting)}
         title="Hapus Tugas?"
@@ -438,36 +516,127 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: Colors.primaryDark,
   },
-  searchInput: {
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
+  },
+  searchBox: {
+    flex: 1,
     minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
     backgroundColor: Colors.surface,
     borderWidth: 1.25,
     borderColor: Colors.borderStrong,
     borderRadius: Radius.md,
-    paddingHorizontal: Spacing.lg,
+    paddingLeft: Spacing.md,
+    paddingRight: Spacing.xs,
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 44,
     fontFamily: Fonts.regular,
     fontSize: 14,
     color: Colors.textPrimary,
+    paddingVertical: 0,
+  },
+  searchClearBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.md,
+    backgroundColor: Colors.surface,
+    borderWidth: 1.25,
+    borderColor: Colors.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBtnActive: {
+    backgroundColor: Colors.primaryButton,
+    borderColor: Colors.primaryButton,
+  },
+  filterDot: {
+    position: 'absolute',
+    top: 9,
+    right: 9,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#C4F5DE',
+  },
+  segmentedTrack: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surfaceMuted,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: 4,
     marginBottom: Spacing.md,
   },
-  statusTabs: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    marginBottom: Spacing.sm,
+  segmentedItem: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.sm,
   },
-  categoryScroll: {
-    gap: Spacing.sm,
-    paddingBottom: Spacing.md,
+  segmentedItemActive: {
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  segmentedText: {
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  segmentedTextActive: {
+    fontFamily: Fonts.semibold,
+    color: Colors.textPrimary,
   },
   filterSummary: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginTop: -4,
     marginBottom: Spacing.md,
+  },
+  activeFilterLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    flexShrink: 1,
+  },
+  activeCategoryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 32,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#BDD0C2',
+  },
+  activeCategoryText: {
+    fontFamily: Fonts.semibold,
+    fontSize: 12,
+    color: Colors.primaryDark,
   },
   resetBtn: {
     minHeight: 44,
     justifyContent: 'center',
+    paddingHorizontal: Spacing.xs,
   },
   resetText: {
     fontFamily: Fonts.semibold,
