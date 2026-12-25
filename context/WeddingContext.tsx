@@ -470,6 +470,13 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
           options: { data: { full_name: cleanName } },
         });
         if (error) return { ok: false, error: friendlyErrorMessage(error.message) };
+        if (!data.session) {
+          return {
+            ok: false,
+            error:
+              'Pendaftaran berhasil! Cek email Anda untuk konfirmasi akun sebelum masuk.',
+          };
+        }
         if (data.user) {
           userIdRef.current = data.user.id;
           await hydrateCloudWorkspace(data.user.id);
@@ -693,36 +700,49 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
       });
 
       // Automatically create cloud workspace row on first setup when Supabase is active
-      if (supabase && !workspaceId && userIdRef.current) {
+      if (supabase && !workspaceId) {
         void (async () => {
-          if (!supabase || !userIdRef.current) return;
+          if (!supabase) return;
+          let uid = userIdRef.current;
+          if (!uid) {
+            const { data: sessionData } = await supabase.auth.getSession();
+            uid = sessionData.session?.user?.id ?? null;
+            userIdRef.current = uid;
+          }
+          if (!uid) return;
           setSyncStatus('syncing');
           const { data: created, error } = await supabase
             .from('wedding_workspaces')
             .insert({
               invite_code: resolvedInviteCode,
-              owner_id: userIdRef.current,
+              owner_id: uid,
               state_json: { wedding: { ...info, inviteCode: resolvedInviteCode } },
               revision: 1,
-              updated_by: userIdRef.current,
+              updated_by: uid,
             })
             .select('id, revision')
             .single();
           if (error || !created) {
             setSyncStatus('error');
-            setSyncError(error?.message || 'Gagal membuat workspace cloud.');
+            setSyncError(error ? friendlyErrorMessage(error.message) : 'Gagal membuat workspace cloud.');
             return;
           }
-          await supabase.from('wedding_members').insert({
+          const { error: memErr } = await supabase.from('wedding_members').insert({
             wedding_id: created.id,
-            user_id: userIdRef.current,
+            user_id: uid,
             name: state.user?.fullName ?? '',
             email: state.user?.email ?? '',
             role: 'Owner',
           });
+          if (memErr) {
+            setSyncStatus('error');
+            setSyncError(friendlyErrorMessage(memErr.message));
+            return;
+          }
           revisionRef.current = Number(created.revision) || 1;
           setWorkspaceId(created.id);
           setSyncStatus('synced');
+          setSyncError(null);
         })();
       }
     },

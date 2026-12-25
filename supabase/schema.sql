@@ -41,7 +41,7 @@ $$;
 drop policy if exists "members can read workspace" on public.wedding_workspaces;
 create policy "members can read workspace"
   on public.wedding_workspaces for select
-  using (public.is_wedding_member(id));
+  using (auth.uid() = owner_id or public.is_wedding_member(id));
 
 drop policy if exists "owner can insert workspace" on public.wedding_workspaces;
 create policy "owner can insert workspace"
@@ -51,8 +51,8 @@ create policy "owner can insert workspace"
 drop policy if exists "members can update workspace" on public.wedding_workspaces;
 create policy "members can update workspace"
   on public.wedding_workspaces for update
-  using (public.is_wedding_member(id))
-  with check (public.is_wedding_member(id));
+  using (auth.uid() = owner_id or public.is_wedding_member(id))
+  with check (auth.uid() = owner_id or public.is_wedding_member(id));
 
 drop policy if exists "owner can delete workspace" on public.wedding_workspaces;
 create policy "owner can delete workspace"
@@ -63,12 +63,22 @@ create policy "owner can delete workspace"
 drop policy if exists "members can view members" on public.wedding_members;
 create policy "members can view members"
   on public.wedding_members for select
-  using (public.is_wedding_member(wedding_id));
+  using (
+    auth.uid() = user_id
+    or public.is_wedding_member(wedding_id)
+  );
 
 drop policy if exists "self insert as owner" on public.wedding_members;
 create policy "self insert as owner"
   on public.wedding_members for insert
-  with check (auth.uid() = user_id);
+  with check (
+    auth.uid() = user_id
+    and role = 'Owner'
+    and exists (
+      select 1 from public.wedding_workspaces w
+      where w.id = wedding_id and w.owner_id = auth.uid()
+    )
+  );
 
 drop policy if exists "owner can remove partner" on public.wedding_members;
 create policy "owner can remove partner"
