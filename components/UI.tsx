@@ -452,12 +452,16 @@ export function EmptyState({
   description,
   actionLabel,
   onAction,
+  secondaryActionLabel,
+  onSecondaryAction,
 }: {
   icon: React.ReactNode;
   title: string;
   description: string;
   actionLabel?: string;
   onAction?: () => void;
+  secondaryActionLabel?: string;
+  onSecondaryAction?: () => void;
 }) {
   return (
     <View style={styles.emptyWrap}>
@@ -470,6 +474,15 @@ export function EmptyState({
           onPress={onAction}
           fullWidth={false}
           containerStyle={styles.emptyBtn}
+        />
+      ) : null}
+      {secondaryActionLabel && onSecondaryAction ? (
+        <AppButton
+          label={secondaryActionLabel}
+          variant="secondary"
+          onPress={onSecondaryAction}
+          fullWidth={false}
+          containerStyle={styles.emptySecondaryBtn}
         />
       ) : null}
     </View>
@@ -1104,6 +1117,10 @@ const styles = StyleSheet.create({
   },
   emptyBtn: {
     alignSelf: 'center',
+  },
+  emptySecondaryBtn: {
+    alignSelf: 'center',
+    marginTop: Spacing.sm,
   },
 
   errorBanner: {

@@ -278,23 +278,15 @@ export default function TasksScreen() {
         ) : null}
 
         {state.tasks.length === 0 ? (
-          <View>
-            <EmptyState
-              icon={<ListChecks size={28} color={Colors.primaryDark} strokeWidth={1.9} />}
-              title="Belum ada tugas"
-              description="Susun persiapan pernikahan dengan menambah tugas atau memuat template awal."
-              actionLabel="Tambah Tugas Pertama"
-              onAction={openAdd}
-            />
-            <View style={styles.centerWrap}>
-              <AppButton
-                label="Muat 8 Tugas Template"
-                variant="secondary"
-                fullWidth={false}
-                onPress={loadStarterTasks}
-              />
-            </View>
-          </View>
+          <EmptyState
+            icon={<ListChecks size={28} color={Colors.primaryDark} strokeWidth={1.9} />}
+            title="Belum ada tugas"
+            description="Susun persiapan pernikahan dengan menambah tugas atau memuat template awal."
+            actionLabel="Tambah Tugas Pertama"
+            onAction={openAdd}
+            secondaryActionLabel="Muat 8 Tugas Template"
+            onSecondaryAction={loadStarterTasks}
+          />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<ListChecks size={28} color={Colors.primaryDark} strokeWidth={1.9} />}
@@ -544,10 +536,6 @@ const styles = StyleSheet.create({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  centerWrap: {
-    alignItems: 'center',
-    marginTop: Spacing.xs,
   },
   quickDates: {
     flexDirection: 'row',

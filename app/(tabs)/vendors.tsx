@@ -213,23 +213,15 @@ export default function VendorsScreen() {
         ) : null}
 
         {state.vendors.length === 0 ? (
-          <View>
-            <EmptyState
-              icon={<Store size={28} color={Colors.primaryDark} strokeWidth={1.9} />}
-              title="Belum ada vendor"
-              description="Tambahkan vendor pilihan Anda, atau muat contoh katalog lokal untuk mencoba fitur banding."
-              actionLabel="Tambah Vendor"
-              onAction={openAdd}
-            />
-            <View style={styles.centerWrap}>
-              <AppButton
-                label="Muat Contoh Katalog Lokal"
-                variant="secondary"
-                fullWidth={false}
-                onPress={loadSampleVendorCatalog}
-              />
-            </View>
-          </View>
+          <EmptyState
+            icon={<Store size={28} color={Colors.primaryDark} strokeWidth={1.9} />}
+            title="Belum ada vendor"
+            description="Tambahkan vendor pilihan Anda, atau muat contoh katalog lokal untuk mencoba fitur banding."
+            actionLabel="Tambah Vendor"
+            onAction={openAdd}
+            secondaryActionLabel="Muat Contoh Katalog Lokal"
+            onSecondaryAction={loadSampleVendorCatalog}
+          />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={<Store size={28} color={Colors.primaryDark} strokeWidth={1.9} />}
@@ -532,10 +524,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semibold,
     fontSize: 13,
     color: Colors.primaryDark,
-  },
-  centerWrap: {
-    alignItems: 'center',
-    marginTop: Spacing.xs,
   },
   list: {
     gap: Spacing.md,
