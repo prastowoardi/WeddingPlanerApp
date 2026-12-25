@@ -216,3 +216,45 @@ export function simpleLocalHash(input: string): string {
   }
   return `local_${(hash >>> 0).toString(16)}`;
 }
+
+export function friendlyErrorMessage(raw: string): string {
+  const msg = raw.trim().toLowerCase();
+  if (!msg) return 'Terjadi kendala. Silakan coba lagi.';
+  if (msg.includes('invalid login credentials') || msg.includes('invalid credentials')) {
+    return 'Email atau kata sandi salah. Periksa kembali lalu coba lagi.';
+  }
+  if (msg.includes('email not confirmed')) {
+    return 'Email belum dikonfirmasi. Cek kotak masuk atau folder spam Anda.';
+  }
+  if (msg.includes('user already registered') || msg.includes('already exists')) {
+    return 'Email ini sudah terdaftar. Silakan masuk atau gunakan email lain.';
+  }
+  if (msg.includes('password should be at least') || msg.includes('weak password')) {
+    return 'Kata sandi minimal 6 karakter.';
+  }
+  if (msg.includes('invalid email') || msg.includes('unable to validate email')) {
+    return 'Format alamat email tidak valid.';
+  }
+  if (
+    msg.includes('rate limit') ||
+    msg.includes('too many requests') ||
+    msg.includes('for security purposes')
+  ) {
+    return 'Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.';
+  }
+  if (
+    msg.includes('failed to fetch') ||
+    msg.includes('network request failed') ||
+    msg.includes('network error') ||
+    msg.includes('timeout')
+  ) {
+    return 'Tidak dapat terhubung ke internet. Periksa koneksi Anda lalu coba lagi.';
+  }
+  if (msg.includes('kode undangan tidak ditemukan')) {
+    return 'Kode undangan tidak ditemukan. Pastikan kode dari pasangan sudah benar.';
+  }
+  if (msg.includes('harus login terlebih dahulu')) {
+    return 'Sesi berakhir. Silakan masuk kembali terlebih dahulu.';
+  }
+  return 'Terjadi kendala saat memproses permintaan. Silakan coba lagi.';
+}

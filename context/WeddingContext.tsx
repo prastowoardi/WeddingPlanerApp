@@ -23,6 +23,7 @@ import type {
 import {
   formatDateID,
   formatRupiah,
+  friendlyErrorMessage,
   generateId,
   generateInviteCode,
   getDaysUntil,
@@ -468,7 +469,7 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
           password,
           options: { data: { full_name: cleanName } },
         });
-        if (error) return { ok: false, error: error.message };
+        if (error) return { ok: false, error: friendlyErrorMessage(error.message) };
         if (data.user) {
           userIdRef.current = data.user.id;
           await hydrateCloudWorkspace(data.user.id);
@@ -511,7 +512,7 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
           email: normalizedEmail,
           password,
         });
-        if (error) return { ok: false, error: error.message };
+        if (error) return { ok: false, error: friendlyErrorMessage(error.message) };
         const fullName =
           (data.user?.user_metadata?.full_name as string | undefined) ||
           normalizedEmail.split('@')[0];
@@ -583,7 +584,7 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
         });
         if (error) {
           setSyncStatus('error');
-          return { ok: false, error: error.message };
+          return { ok: false, error: friendlyErrorMessage(error.message) };
         }
         const ws = data as { id: string; state_json?: Partial<AppState>; revision?: number };
         setWorkspaceId(ws.id);
@@ -596,7 +597,10 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       } catch (err) {
         setSyncStatus('error');
-        return { ok: false, error: err instanceof Error ? err.message : 'Gagal bergabung ke workspace.' };
+        return {
+          ok: false,
+          error: err instanceof Error ? friendlyErrorMessage(err.message) : 'Gagal bergabung ke workspace.',
+        };
       }
     },
     [state.user?.fullName, applyRemoteSnapshot]

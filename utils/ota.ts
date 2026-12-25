@@ -66,6 +66,17 @@ export async function isOtaUpdateAvailable(): Promise<boolean> {
   }
 }
 
+function friendlyOtaError(err: unknown): string {
+  const raw = err instanceof Error ? err.message.toLowerCase() : '';
+  if (raw.includes('no branches linked') || raw.includes('channel')) {
+    return 'Channel pembaruan belum memiliki rilis OTA yang terhubung.';
+  }
+  if (raw.includes('network') || raw.includes('failed to fetch') || raw.includes('timeout')) {
+    return 'Tidak dapat menghubungi server pembaruan. Periksa koneksi internet Anda.';
+  }
+  return 'Gagal mengecek pembaruan saat ini. Pastikan koneksi internet aktif atau belum ada rilis OTA terbaru.';
+}
+
 export async function downloadAndReloadOtaUpdate(): Promise<OtaCheckResult> {
   if (Platform.OS === 'web') {
     return {
@@ -97,10 +108,9 @@ export async function downloadAndReloadOtaUpdate(): Promise<OtaCheckResult> {
       message: 'Tidak ada bundel baru yang perlu dipasang.',
     };
   } catch (err) {
-    const detail = err instanceof Error ? err.message : 'Gagal mengunduh pembaruan.';
     return {
       status: 'error',
-      message: `Gagal mengunduh pembaruan OTA: ${detail}`,
+      message: friendlyOtaError(err),
     };
   }
 }
@@ -132,10 +142,9 @@ export async function checkAndApplyOtaUpdate(): Promise<OtaCheckResult> {
     }
     return await downloadAndReloadOtaUpdate();
   } catch (err) {
-    const detail = err instanceof Error ? err.message : 'Gagal menghubungi server pembaruan.';
     return {
       status: 'error',
-      message: `Gagal mengecek pembaruan OTA: ${detail}`,
+      message: friendlyOtaError(err),
     };
   }
 }

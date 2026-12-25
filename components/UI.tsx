@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus, X } from 'lucide-react-native';
+import { AlertCircle, ArrowLeft, Plus, X } from 'lucide-react-native';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -362,19 +362,29 @@ export function ErrorBanner({
 }) {
   return (
     <View style={styles.errorBanner} accessibilityRole="alert">
-      <Text style={styles.errorBannerText}>{message}</Text>
-      <View style={styles.errorBannerActions}>
-        {onRetry ? (
-          <Pressable onPress={onRetry} accessibilityRole="button" style={styles.errorActionBtn}>
-            <Text style={styles.errorActionText}>Coba lagi</Text>
-          </Pressable>
-        ) : null}
+      <View style={styles.errorBannerRow}>
+        <View style={styles.errorIconWrap}>
+          <AlertCircle size={18} color={Colors.errorText} strokeWidth={2.2} />
+        </View>
+        <Text style={styles.errorBannerText}>{message}</Text>
         {onDismiss ? (
-          <Pressable onPress={onDismiss} accessibilityRole="button" style={styles.errorActionBtn}>
-            <Text style={styles.errorActionText}>Tutup</Text>
+          <Pressable
+            onPress={onDismiss}
+            accessibilityRole="button"
+            accessibilityLabel="Tutup pesan error"
+            style={({ pressed }) => [styles.errorCloseBtn, pressed && styles.btnOtherPressed]}
+          >
+            <X size={16} color={Colors.errorText} strokeWidth={2.2} />
           </Pressable>
         ) : null}
       </View>
+      {onRetry ? (
+        <View style={styles.errorBannerActions}>
+          <Pressable onPress={onRetry} accessibilityRole="button" style={styles.errorActionBtn}>
+            <Text style={styles.errorActionText}>Coba lagi</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -840,23 +850,47 @@ const styles = StyleSheet.create({
 
   errorBanner: {
     backgroundColor: Colors.errorBg,
-    borderColor: Colors.error,
+    borderColor: '#E7BDBD',
     borderWidth: 1,
     borderRadius: Radius.md,
-    padding: Spacing.md,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
     marginBottom: Spacing.lg,
   },
+  errorBannerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  errorIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F7D2D2',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   errorBannerText: {
-    ...Typography.bodyMedium,
+    flex: 1,
+    fontFamily: Fonts.medium,
+    fontSize: 13,
+    lineHeight: 19,
     color: Colors.errorText,
+  },
+  errorCloseBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   errorBannerActions: {
     flexDirection: 'row',
-    gap: Spacing.md,
-    marginTop: Spacing.xs,
+    paddingLeft: 36,
+    marginTop: 2,
   },
   errorActionBtn: {
-    minHeight: MIN_TOUCH_TARGET,
+    minHeight: 36,
     justifyContent: 'center',
   },
   errorActionText: {

@@ -4,14 +4,14 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Screen } from '@/components/Screen';
-import { AppButton, AppInput, ErrorBanner, StatusBadge } from '@/components/UI';
+import { AppButton, AppInput, ErrorBanner } from '@/components/UI';
 import { Colors, Radius, Spacing, Typography } from '@/constants/theme';
 import { useWedding } from '@/context/WeddingContext';
 import { isValidEmail } from '@/utils/format';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { state, isCloudEnabled, loginAccount } = useWedding();
+  const { state, loginAccount } = useWedding();
   const [email, setEmail] = useState(state.user?.email ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -51,12 +51,6 @@ export default function LoginScreen() {
         <Text style={[Typography.body, styles.subtitle]}>
           Masuk untuk melanjutkan rencana hari bahagia Anda.
         </Text>
-        <View style={styles.modePill}>
-          <StatusBadge
-            label={isCloudEnabled ? 'Sinkronisasi Cloud Aktif' : 'Penyimpanan Lokal Perangkat'}
-            tone={isCloudEnabled ? 'success' : 'sage'}
-          />
-        </View>
       </View>
 
       {errors.form ? (
@@ -146,9 +140,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 6,
     maxWidth: 290,
-  },
-  modePill: {
-    marginTop: Spacing.md,
   },
   passwordWrap: {
     position: 'relative',

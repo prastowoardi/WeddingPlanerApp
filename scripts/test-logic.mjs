@@ -40,6 +40,26 @@ assert.equal(fmt.isValidEmail('invalid-email'), false);
 assert.equal(fmt.isValidIsoDate('2027-04-24'), true);
 assert.equal(fmt.isValidIsoDate('2027-02-30'), false);
 assert.equal(fmt.isValidIsoDate('24-04-2027'), false);
+assert.equal(
+  fmt.friendlyErrorMessage('Invalid login credentials'),
+  'Email atau kata sandi salah. Periksa kembali lalu coba lagi.'
+);
+assert.equal(
+  fmt.friendlyErrorMessage('Email not confirmed'),
+  'Email belum dikonfirmasi. Cek kotak masuk atau folder spam Anda.'
+);
+assert.equal(
+  fmt.friendlyErrorMessage('User already registered'),
+  'Email ini sudah terdaftar. Silakan masuk atau gunakan email lain.'
+);
+assert.equal(
+  fmt.friendlyErrorMessage('Network request failed'),
+  'Tidak dapat terhubung ke internet. Periksa koneksi Anda lalu coba lagi.'
+);
+assert.equal(
+  fmt.friendlyErrorMessage('some unexpected raw server trace'),
+  'Terjadi kendala saat memproses permintaan. Silakan coba lagi.'
+);
 
 // 3. Countdown & calendar grid
 const base = new Date(2026, 11, 25); // 2026-12-25
