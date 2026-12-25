@@ -2,6 +2,7 @@ import { Check, Pencil, Trash2, Wallet } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AnimatedEntrance, triggerHaptic } from '@/components/Motion';
 import { Screen } from '@/components/Screen';
 import {
   AppButton,
@@ -161,6 +162,7 @@ export default function BudgetScreen() {
       <Screen bottomPadding={188}>
         <PageHeader title="Anggaran" subtitle="Pantau alokasi, DP, dan sisa dana." />
 
+        <AnimatedEntrance delay={40}>
         <Card tone="hero" style={styles.summaryCard}>
           <View style={styles.summaryTop}>
             <View style={{ flex: 1 }}>
@@ -215,6 +217,7 @@ export default function BudgetScreen() {
             </Text>
           </View>
         </Card>
+        </AnimatedEntrance>
 
         {byCategory.length > 0 ? (
           <View style={styles.section}>
@@ -309,9 +312,10 @@ export default function BudgetScreen() {
                     <View style={styles.txActions}>
                       {item.status !== 'Lunas' ? (
                         <Pressable
-                          onPress={() =>
-                            updateExpense(item.id, { status: 'Lunas', paidAmount: item.amount })
-                          }
+                          onPress={() => {
+                            triggerHaptic('success');
+                            updateExpense(item.id, { status: 'Lunas', paidAmount: item.amount });
+                          }}
                           accessibilityRole="button"
                           accessibilityLabel={`Tandai lunas ${item.title}`}
                           style={styles.markPaidBtn}

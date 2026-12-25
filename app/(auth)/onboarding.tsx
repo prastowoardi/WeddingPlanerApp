@@ -358,12 +358,14 @@ export default function OnboardingScreen() {
             label={isLast ? 'Mulai Buat Akun' : 'Lanjut'}
             onPress={() => (isLast ? goRegister() : goToStep(step + 1))}
           />
-          <AppButton
-            label="Sudah punya akun? Masuk"
-            variant="text"
-            onPress={goLogin}
-            style={styles.loginLink}
-          />
+          <View style={styles.loginLinkWrap}>
+            <AppButton
+              label="Sudah punya akun? Masuk"
+              variant="text"
+              fullWidth={false}
+              onPress={goLogin}
+            />
+          </View>
         </View>
       </View>
     </Screen>
@@ -577,7 +579,7 @@ const styles = StyleSheet.create({
   footer: {
     gap: Spacing.xs,
   },
-  loginLink: {
-    alignSelf: 'center',
+  loginLinkWrap: {
+    alignItems: 'center',
   },
 });

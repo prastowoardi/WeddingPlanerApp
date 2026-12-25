@@ -2,6 +2,7 @@ import { Check, ListChecks, Trash2 } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { AnimatedCheckPop, AnimatedEntrance, triggerHaptic } from '@/components/Motion';
 import { Screen } from '@/components/Screen';
 import {
   AppButton,
@@ -151,21 +152,26 @@ export default function TasksScreen() {
     return (
       <View key={task.id} style={[styles.row, overdue && styles.rowOverdue]}>
         <Pressable
-          onPress={() => toggleTask(task.id)}
+          onPress={() => {
+            triggerHaptic(task.completed ? 'selection' : 'success');
+            toggleTask(task.id);
+          }}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: task.completed }}
           accessibilityLabel={`Tandai ${task.title}`}
           style={styles.checkTouch}
         >
-          <View
-            style={[
-              styles.checkBox,
-              overdue && styles.checkBoxOverdue,
-              task.completed && styles.checkBoxDone,
-            ]}
-          >
-            {task.completed ? <Check size={14} color="#FFFFFF" strokeWidth={2.8} /> : null}
-          </View>
+          <AnimatedCheckPop checked={task.completed}>
+            <View
+              style={[
+                styles.checkBox,
+                overdue && styles.checkBoxOverdue,
+                task.completed && styles.checkBoxDone,
+              ]}
+            >
+              {task.completed ? <Check size={14} color="#FFFFFF" strokeWidth={2.8} /> : null}
+            </View>
+          </AnimatedCheckPop>
         </Pressable>
         <Pressable
           onPress={() => openEdit(task)}
@@ -214,19 +220,21 @@ export default function TasksScreen() {
           subtitle={`${progress.completed} dari ${progress.total} tugas selesai`}
         />
 
-        <Card tone="sage" elevated={false} style={styles.progressBox}>
-          <View style={styles.progressRow}>
-            <Text style={Typography.bodyMedium}>Progres Keseluruhan</Text>
-            <Text style={styles.progressPct}>{progress.percent}%</Text>
-          </View>
-          <ProgressBar percent={progress.percent} height={10} />
-        </Card>
+        <AnimatedEntrance delay={40}>
+          <Card tone="sage" elevated={false} style={styles.progressBox}>
+            <View style={styles.progressRow}>
+              <Text style={Typography.bodyMedium}>Progres Keseluruhan</Text>
+              <Text style={styles.progressPct}>{progress.percent}%</Text>
+            </View>
+            <ProgressBar percent={progress.percent} height={10} />
+          </Card>
+        </AnimatedEntrance>
 
         <TextInput
           value={query}
           onChangeText={setQuery}
           placeholder="Cari tugas atau penanggung jawab..."
-          placeholderTextColor="#717C76"
+          placeholderTextColor={Colors.textSecondary}
           accessibilityLabel="Cari tugas"
           style={styles.searchInput}
         />
@@ -280,12 +288,14 @@ export default function TasksScreen() {
               actionLabel="Tambah Tugas Pertama"
               onAction={openAdd}
             />
-            <AppButton
-              label="Muat 8 Tugas Template"
-              variant="secondary"
-              onPress={loadStarterTasks}
-              style={styles.templateBtn}
-            />
+            <View style={styles.centerWrap}>
+              <AppButton
+                label="Muat 8 Tugas Template"
+                variant="secondary"
+                fullWidth={false}
+                onPress={loadStarterTasks}
+              />
+            </View>
           </View>
         ) : filtered.length === 0 ? (
           <EmptyState
@@ -537,10 +547,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  templateBtn: {
+  centerWrap: {
+    alignItems: 'center',
     marginTop: Spacing.xs,
-    alignSelf: 'center',
-    width: 'auto',
   },
   quickDates: {
     flexDirection: 'row',

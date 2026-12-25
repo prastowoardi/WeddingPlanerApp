@@ -17,6 +17,7 @@ import {
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Switch, Text, View } from 'react-native';
 
+import { AnimatedEntrance } from '@/components/Motion';
 import { Screen } from '@/components/Screen';
 import {
   AppButton,
@@ -162,6 +163,7 @@ export default function ProfileScreen() {
     <Screen bottomPadding={124}>
       <PageHeader title="Profil" />
 
+      <AnimatedEntrance delay={40}>
       <Card tone="hero" style={styles.identityCard}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{initials}</Text>
@@ -184,6 +186,7 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Card>
+      </AnimatedEntrance>
 
       <SectionLabel title="PERNIKAHAN & KOLABORASI" />
       <Card style={styles.menuCard}>

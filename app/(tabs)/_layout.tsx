@@ -10,6 +10,7 @@ export default function TabsLayout() {
       tabBar={(props) => <NeonWaveTabBar {...props} />}
       screenOptions={{
         headerShown: false,
+        animation: 'fade',
       }}
     >
       <Tabs.Screen name="tasks" options={{ title: 'Tugas' }} />

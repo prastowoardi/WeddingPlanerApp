@@ -16,6 +16,12 @@ import {
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import {
+  AnimatedCheckPop,
+  AnimatedEntrance,
+  PressableScale,
+  triggerHaptic,
+} from '@/components/Motion';
 import { Screen } from '@/components/Screen';
 import {
   Card,
@@ -177,12 +183,16 @@ export default function HomeScreen() {
       {storageError ? <ErrorBanner message={storageError} onDismiss={clearStorageError} /> : null}
 
       {/* Deep Forest Sage focal countdown hero */}
-      <Pressable
-        onPress={() => router.push('/(auth)/setup')}
-        accessibilityRole="button"
-        accessibilityLabel="Edit informasi pernikahan"
-      >
-        <Card tone="hero" style={styles.heroCard}>
+      <AnimatedEntrance delay={0} offsetY={8} duration={240}>
+        <PressableScale
+          scaleTo={0.98}
+          haptic="selection"
+          containerStyle={styles.cardGap}
+          onPress={() => router.push('/(auth)/setup')}
+          accessibilityRole="button"
+          accessibilityLabel="Edit informasi pernikahan"
+        >
+          <Card tone="hero" style={styles.heroCard}>
           <View style={styles.heroTopRow}>
             <View style={styles.heroCoupleRow}>
               {wedding?.couplePhotoUri ? (
@@ -234,16 +244,21 @@ export default function HomeScreen() {
               height={8}
             />
           </View>
-        </Card>
-      </Pressable>
+          </Card>
+        </PressableScale>
+      </AnimatedEntrance>
 
       {/* Budget overview card with dual committed/paid bar */}
-      <Pressable
-        onPress={() => router.push('/(tabs)/budget')}
-        accessibilityRole="button"
-        accessibilityLabel="Buka rincian anggaran"
-      >
-        <Card style={styles.budgetCard}>
+      <AnimatedEntrance delay={50} offsetY={8} duration={240}>
+        <PressableScale
+          scaleTo={0.98}
+          haptic="selection"
+          containerStyle={styles.budgetCardWrap}
+          onPress={() => router.push('/(tabs)/budget')}
+          accessibilityRole="button"
+          accessibilityLabel="Buka rincian anggaran"
+        >
+          <Card style={styles.budgetCard}>
           <View style={styles.budgetTop}>
             <View style={{ flex: 1 }}>
               <Text style={Typography.caption}>Anggaran Pernikahan</Text>
@@ -302,10 +317,12 @@ export default function HomeScreen() {
               <Text style={styles.miniMetricVal}>{confirmedVendors}</Text>
             </View>
           </View>
-        </Card>
-      </Pressable>
+          </Card>
+        </PressableScale>
+      </AnimatedEntrance>
 
       {/* Upcoming tasks */}
+      <AnimatedEntrance delay={90} offsetY={8} duration={240}>
       <SectionLabel
         title="TUGAS TERDEKAT"
         action={
@@ -332,21 +349,23 @@ export default function HomeScreen() {
             const rel = formatRelativeDueID(task.dueDate);
             const isOverdue = rel.startsWith('Terlambat');
             return (
-              <Pressable
+              <PressableScale
                 key={task.id}
-                onPress={() => toggleTask(task.id)}
+                scaleTo={0.985}
+                onPress={() => {
+                  triggerHaptic(task.completed ? 'selection' : 'success');
+                  toggleTask(task.id);
+                }}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: task.completed }}
                 accessibilityLabel={`Tandai selesai: ${task.title}`}
-                style={({ pressed }) => [
-                  styles.taskRow,
-                  isOverdue && styles.taskRowOverdue,
-                  pressed && styles.pressed,
-                ]}
+                style={[styles.taskRow, isOverdue && styles.taskRowOverdue]}
               >
-                <View style={[styles.checkCircle, isOverdue && styles.checkCircleOverdue]}>
-                  {task.completed ? <Check size={14} color="#FFFFFF" strokeWidth={2.5} /> : null}
-                </View>
+                <AnimatedCheckPop checked={task.completed}>
+                  <View style={[styles.checkCircle, isOverdue && styles.checkCircleOverdue]}>
+                    {task.completed ? <Check size={14} color="#FFFFFF" strokeWidth={2.5} /> : null}
+                  </View>
+                </AnimatedCheckPop>
                 <View style={styles.taskTextWrap}>
                   <Text style={Typography.bodyMedium} numberOfLines={1}>
                     {task.title}
@@ -365,15 +384,17 @@ export default function HomeScreen() {
                         : 'neutral'
                   }
                 />
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
       )}
 
+      </AnimatedEntrance>
+
       {/* Upcoming events if any */}
       {upcomingEvents.length > 0 ? (
-        <View style={styles.eventsWrap}>
+        <AnimatedEntrance delay={105} offsetY={8} duration={240} style={styles.eventsWrap}>
           <SectionLabel
             title="JADWAL MENDATANG"
             action={
@@ -388,15 +409,13 @@ export default function HomeScreen() {
           />
           <Card style={styles.eventsCard}>
             {upcomingEvents.map((evt, idx) => (
-              <Pressable
+              <PressableScale
                 key={evt.id}
+                scaleTo={0.985}
+                haptic="selection"
                 onPress={() => router.push('/calendar')}
                 accessibilityRole="button"
-                style={({ pressed }) => [
-                  styles.eventRow,
-                  idx > 0 && styles.eventBorder,
-                  pressed && styles.pressed,
-                ]}
+                style={[styles.eventRow, idx > 0 && styles.eventBorder]}
               >
                 <View style={styles.eventCopy}>
                   <Text style={Typography.bodyMedium}>{evt.title}</Text>
@@ -405,24 +424,28 @@ export default function HomeScreen() {
                   </Text>
                 </View>
                 <ChevronRight size={18} color={Colors.textSecondary} />
-              </Pressable>
+              </PressableScale>
             ))}
           </Card>
-        </View>
+        </AnimatedEntrance>
       ) : null}
 
       {/* Quick access grid with distinct tinted icon badges */}
+      <AnimatedEntrance delay={120} offsetY={8} duration={240}>
       <SectionLabel title="FITUR LAINNYA" />
       <View style={styles.quickGrid}>
         {quickItems.map((item) => {
           const Icon = item.icon;
           return (
-            <Pressable
+            <PressableScale
               key={item.route}
+              scaleTo={0.95}
+              haptic="selection"
+              containerStyle={styles.quickCellWrap}
               onPress={() => router.push(item.route)}
               accessibilityRole="button"
               accessibilityLabel={`${item.label}, ${item.sub}`}
-              style={({ pressed }) => [styles.quickCell, pressed && styles.pressed]}
+              style={styles.quickCell}
             >
               <View style={[styles.quickIconBox, { backgroundColor: item.tintBg }]}>
                 <Icon size={20} color={item.tintFg} strokeWidth={2} />
@@ -431,10 +454,11 @@ export default function HomeScreen() {
               <Text style={Typography.caption} numberOfLines={1}>
                 {item.sub}
               </Text>
-            </Pressable>
+            </PressableScale>
           );
         })}
       </View>
+      </AnimatedEntrance>
     </Screen>
   );
 }
@@ -469,9 +493,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
   },
+  cardGap: {
+    marginBottom: Spacing.lg,
+  },
   heroCard: {
     padding: Spacing.xl,
-    marginBottom: Spacing.lg,
   },
   heroTopRow: {
     flexDirection: 'row',
@@ -560,9 +586,10 @@ const styles = StyleSheet.create({
     color: Colors.heroAccent,
   },
 
-  budgetCard: {
+  budgetCardWrap: {
     marginBottom: Spacing.xl,
   },
+  budgetCard: {},
   budgetTop: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -705,9 +732,12 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: Spacing.md,
   },
-  quickCell: {
+  quickCellWrap: {
     width: '47.5%',
     flexGrow: 1,
+  },
+  quickCell: {
+    width: '100%',
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,

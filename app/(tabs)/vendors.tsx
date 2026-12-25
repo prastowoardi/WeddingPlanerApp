@@ -2,6 +2,7 @@ import { Heart, MapPin, Phone, Scale, Store, Trash2 } from 'lucide-react-native'
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { AnimatedCheckPop, triggerHaptic } from '@/components/Motion';
 import { Screen } from '@/components/Screen';
 import {
   AppButton,
@@ -156,7 +157,7 @@ export default function VendorsScreen() {
           value={query}
           onChangeText={setQuery}
           placeholder="Cari nama, kategori, atau lokasi vendor..."
-          placeholderTextColor="#717C76"
+          placeholderTextColor={Colors.textSecondary}
           accessibilityLabel="Cari vendor"
           style={styles.searchInput}
         />
@@ -219,12 +220,14 @@ export default function VendorsScreen() {
               actionLabel="Tambah Vendor"
               onAction={openAdd}
             />
-            <AppButton
-              label="Muat Contoh Katalog Lokal"
-              variant="secondary"
-              onPress={loadSampleVendorCatalog}
-              style={styles.sampleBtn}
-            />
+            <View style={styles.centerWrap}>
+              <AppButton
+                label="Muat Contoh Katalog Lokal"
+                variant="secondary"
+                fullWidth={false}
+                onPress={loadSampleVendorCatalog}
+              />
+            </View>
           </View>
         ) : filtered.length === 0 ? (
           <EmptyState
@@ -276,7 +279,10 @@ export default function VendorsScreen() {
                         </View>
                       </View>
                       <Pressable
-                        onPress={() => toggleVendorFavorite(vendor.id)}
+                        onPress={() => {
+                          triggerHaptic(vendor.favorite ? 'selection' : 'light');
+                          toggleVendorFavorite(vendor.id);
+                        }}
                         accessibilityRole="button"
                         accessibilityState={{ selected: vendor.favorite }}
                         accessibilityLabel={
@@ -284,12 +290,14 @@ export default function VendorsScreen() {
                         }
                         style={styles.heartBtn}
                       >
-                        <Heart
-                          size={22}
-                          color={vendor.favorite ? Colors.accent : Colors.textSecondary}
-                          fill={vendor.favorite ? Colors.accent : 'transparent'}
-                          strokeWidth={2}
-                        />
+                        <AnimatedCheckPop checked={vendor.favorite}>
+                          <Heart
+                            size={22}
+                            color={vendor.favorite ? Colors.accent : Colors.textSecondary}
+                            fill={vendor.favorite ? Colors.accent : 'transparent'}
+                            strokeWidth={2}
+                          />
+                        </AnimatedCheckPop>
                       </Pressable>
                     </View>
 
@@ -523,9 +531,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: Colors.primaryDark,
   },
-  sampleBtn: {
-    alignSelf: 'center',
-    width: 'auto',
+  centerWrap: {
+    alignItems: 'center',
     marginTop: Spacing.xs,
   },
   list: {

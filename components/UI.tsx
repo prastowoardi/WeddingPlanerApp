@@ -1,7 +1,10 @@
 import { AlertCircle, ArrowLeft, Plus, X } from 'lucide-react-native';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Dimensions,
+  Easing,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -15,6 +18,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { triggerHaptic, useReduceMotion } from '@/components/Motion';
 
 import {
   Colors,
@@ -50,58 +55,97 @@ export function AppButton({
   accessibilityLabel,
 }: AppButtonProps) {
   const isDisabled = disabled || loading;
+  const reduceMotion = useReduceMotion();
+  const scale = useRef(new Animated.Value(1)).current;
+  const activeAnim = useRef<Animated.CompositeAnimation | null>(null);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      activeAnim.current?.stop();
+      scale.setValue(1);
+    }
+    return () => {
+      activeAnim.current?.stop();
+    };
+  }, [reduceMotion, scale]);
+
+  const animateTo = (val: number, bounciness: number) => {
+    if (reduceMotion) return;
+    activeAnim.current?.stop();
+    activeAnim.current = Animated.spring(scale, {
+      toValue: val,
+      speed: val < 1 ? 42 : 28,
+      bounciness,
+      useNativeDriver: true,
+    });
+    activeAnim.current.start();
+  };
 
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={isDisabled}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={{ disabled: isDisabled, busy: loading }}
-      style={({ pressed }) => [
-        styles.buttonBase,
+    <Animated.View
+      style={[
         fullWidth ? styles.fullWidth : styles.inlineWidth,
-        variant === 'primary' && styles.btnPrimary,
-        variant === 'secondary' && styles.btnSecondary,
-        variant === 'text' && styles.btnText,
-        variant === 'danger' && styles.btnDanger,
-        variant === 'hero' && styles.btnHero,
-        pressed && !isDisabled && variant === 'primary' && styles.btnPrimaryPressed,
-        pressed && !isDisabled && variant !== 'primary' && styles.btnOtherPressed,
-        isDisabled && variant !== 'text' && styles.btnDisabled,
-        style,
+        !reduceMotion && { transform: [{ scale }] },
       ]}
     >
-      {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={
-            variant === 'primary' || variant === 'danger'
-              ? '#FFFFFF'
-              : variant === 'hero'
-                ? Colors.heroBg
-                : Colors.primaryDark
-          }
-        />
-      ) : (
-        <View style={styles.buttonContent}>
-          {icon}
-          <Text
-            style={[
-              styles.buttonLabel,
-              variant === 'primary' && styles.labelOnDark,
-              variant === 'danger' && styles.labelOnDark,
-              variant === 'secondary' && styles.labelSecondary,
-              variant === 'text' && styles.labelText,
-              variant === 'hero' && styles.labelHero,
-              isDisabled && styles.labelDisabled,
-            ]}
-          >
-            {label}
-          </Text>
-        </View>
-      )}
-    </Pressable>
+      <Pressable
+        onPress={() => {
+          if (!isDisabled) triggerHaptic('light');
+          onPress();
+        }}
+        onPressIn={() => {
+          if (!isDisabled) animateTo(0.965, 0);
+        }}
+        onPressOut={() => animateTo(1, 5)}
+        disabled={isDisabled}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel ?? label}
+        accessibilityState={{ disabled: isDisabled, busy: loading }}
+        style={({ pressed }) => [
+          styles.buttonBase,
+          fullWidth ? styles.fullWidth : styles.inlineWidth,
+          variant === 'primary' && styles.btnPrimary,
+          variant === 'secondary' && styles.btnSecondary,
+          variant === 'text' && styles.btnText,
+          variant === 'danger' && styles.btnDanger,
+          variant === 'hero' && styles.btnHero,
+          pressed && !isDisabled && variant === 'primary' && styles.btnPrimaryPressed,
+          pressed && !isDisabled && variant !== 'primary' && styles.btnOtherPressed,
+          isDisabled && variant !== 'text' && styles.btnDisabled,
+          style,
+        ]}
+      >
+        {loading ? (
+          <ActivityIndicator
+            size="small"
+            color={
+              variant === 'primary' || variant === 'danger'
+                ? '#FFFFFF'
+                : variant === 'hero'
+                  ? Colors.heroBg
+                  : Colors.primaryDark
+            }
+          />
+        ) : (
+          <View style={styles.buttonContent}>
+            {icon}
+            <Text
+              style={[
+                styles.buttonLabel,
+                variant === 'primary' && styles.labelOnDark,
+                variant === 'danger' && styles.labelOnDark,
+                variant === 'secondary' && styles.labelSecondary,
+                variant === 'text' && styles.labelText,
+                variant === 'hero' && styles.labelHero,
+                isDisabled && styles.labelDisabled,
+              ]}
+            >
+              {label}
+            </Text>
+          </View>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -131,7 +175,7 @@ export function AppInput({
         {...rest}
         editable={editable}
         multiline={multiline}
-        placeholderTextColor="#717C76"
+        placeholderTextColor={Colors.textSecondary}
         accessibilityLabel={label}
         onFocus={(e) => {
           setFocused(true);
@@ -244,6 +288,43 @@ export function ProgressBar({
 }) {
   const clamped = Math.max(0, Math.min(100, Math.round(percent)));
   const clampedSecondary = Math.max(0, Math.min(100 - clamped, Math.round(secondaryPercent)));
+  const reduceMotion = useReduceMotion();
+  const animPrimary = useRef(new Animated.Value(clamped)).current;
+  const animSecondary = useRef(new Animated.Value(clampedSecondary)).current;
+
+  useEffect(() => {
+    if (reduceMotion) {
+      animPrimary.setValue(clamped);
+      animSecondary.setValue(clampedSecondary);
+      return;
+    }
+    const anim = Animated.parallel([
+      Animated.timing(animPrimary, {
+        toValue: clamped,
+        duration: 420,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+      Animated.timing(animSecondary, {
+        toValue: clampedSecondary,
+        duration: 420,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: false,
+      }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [clamped, clampedSecondary, reduceMotion, animPrimary, animSecondary]);
+
+  const primaryWidth = animPrimary.interpolate({
+    inputRange: [0, 100],
+    outputRange: ['0%', '100%'],
+  });
+  const secondaryWidth = animSecondary.interpolate({
+    inputRange: [0, 100],
+    outputRange: ['0%', '100%'],
+  });
+
   return (
     <View
       style={[styles.progressTrack, { height, backgroundColor: trackColor }]}
@@ -252,12 +333,12 @@ export function ProgressBar({
       accessibilityValue={{ min: 0, max: 100, now: clamped }}
     >
       <View style={styles.progressRow}>
-        <View style={[styles.progressFill, { width: `${clamped}%`, backgroundColor: color }]} />
+        <Animated.View style={[styles.progressFill, { width: primaryWidth, backgroundColor: color }]} />
         {clampedSecondary > 0 ? (
-          <View
+          <Animated.View
             style={[
               styles.progressFill,
-              { width: `${clampedSecondary}%`, backgroundColor: secondaryColor },
+              { width: secondaryWidth, backgroundColor: secondaryColor },
             ]}
           />
         ) : null}
@@ -275,16 +356,20 @@ export function Chip({
   active: boolean;
   onPress: () => void;
 }) {
+  const reduceMotion = useReduceMotion();
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        triggerHaptic('selection');
+        onPress();
+      }}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: active }}
       style={({ pressed }) => [
         styles.chip,
         active && styles.chipActive,
-        pressed && styles.btnOtherPressed,
+        pressed && (reduceMotion ? styles.btnOtherPressed : styles.chipPressed),
       ]}
     >
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
@@ -304,25 +389,41 @@ export function FAB({
   aboveTabBar?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
+  const scale = useRef(new Animated.Value(1)).current;
   const bottom = aboveTabBar
     ? Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 12) + 96
     : Math.max(insets.bottom, Spacing.lg);
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      style={({ pressed }) => [
-        styles.fab,
-        { bottom },
-        label ? styles.fabExtended : styles.fabCircle,
-        Shadows.floating,
-        pressed && styles.btnPrimaryPressed,
-      ]}
-    >
-      <Plus size={20} color="#FFFFFF" strokeWidth={2.4} />
-      {label ? <Text style={styles.fabLabel}>{label}</Text> : null}
-    </Pressable>
+    <Animated.View style={[styles.fabWrap, { bottom }, !reduceMotion && { transform: [{ scale }] }]}>
+      <Pressable
+        onPress={() => {
+          triggerHaptic('light');
+          onPress();
+        }}
+        onPressIn={() => {
+          if (!reduceMotion) {
+            Animated.spring(scale, { toValue: 0.92, speed: 44, bounciness: 0, useNativeDriver: true }).start();
+          }
+        }}
+        onPressOut={() => {
+          if (!reduceMotion) {
+            Animated.spring(scale, { toValue: 1, speed: 26, bounciness: 7, useNativeDriver: true }).start();
+          }
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        style={({ pressed }) => [
+          styles.fab,
+          label ? styles.fabExtended : styles.fabCircle,
+          Shadows.floating,
+          pressed && styles.btnPrimaryPressed,
+        ]}
+      >
+        <Plus size={20} color="#FFFFFF" strokeWidth={2.4} />
+        {label ? <Text style={styles.fabLabel}>{label}</Text> : null}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -482,11 +583,64 @@ export function BottomSheet({
   children: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReduceMotion();
+  const [rendered, setRendered] = useState(visible);
+  const renderedRef = useRef(visible);
+  const [sheetHeight, setSheetHeight] = useState(() => Math.round(Dimensions.get('window').height * 0.75));
+  const progress = useRef(new Animated.Value(visible ? 1 : 0)).current;
+
+  useEffect(() => {
+    let anim: Animated.CompositeAnimation | null = null;
+    if (visible) {
+      renderedRef.current = true;
+      setRendered(true);
+      if (reduceMotion) {
+        progress.setValue(1);
+        return;
+      }
+      progress.setValue(0);
+      anim = Animated.timing(progress, {
+        toValue: 1,
+        duration: 280,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      });
+      anim.start();
+    } else if (renderedRef.current) {
+      if (reduceMotion) {
+        renderedRef.current = false;
+        setRendered(false);
+        return;
+      }
+      anim = Animated.timing(progress, {
+        toValue: 0,
+        duration: 190,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      });
+      anim.start(({ finished }) => {
+        if (finished) {
+          renderedRef.current = false;
+          setRendered(false);
+        }
+      });
+    }
+    return () => anim?.stop();
+  }, [visible, reduceMotion, progress]);
+
+  if (!rendered) return null;
+
+  const translateY = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [sheetHeight, 0],
+    extrapolate: 'clamp',
+  });
+
   return (
     <Modal
-      visible={visible}
+      visible={rendered}
       transparent
-      animationType="slide"
+      animationType="none"
       onRequestClose={onClose}
       statusBarTranslucent
     >
@@ -494,13 +648,25 @@ export function BottomSheet({
         style={styles.modalOverlay}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Tutup panel"
-        />
-        <View style={[styles.sheetContainer, { paddingBottom: Math.max(insets.bottom, Spacing.lg) }]}>
+        <Animated.View style={[styles.modalBackdrop, { opacity: progress }]}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Tutup panel"
+          />
+        </Animated.View>
+        <Animated.View
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height);
+            if (h > 100 && Math.abs(h - sheetHeight) > 8) setSheetHeight(h);
+          }}
+          style={[
+            styles.sheetContainer,
+            { paddingBottom: Math.max(insets.bottom, Spacing.lg) },
+            !reduceMotion && { transform: [{ translateY }] },
+          ]}
+        >
           <View style={styles.sheetHandle} />
           <View style={styles.sheetHeader}>
             <Text style={Typography.h3}>{title}</Text>
@@ -521,7 +687,7 @@ export function BottomSheet({
             {children}
           </ScrollView>
           {footer ? <View style={styles.sheetFooter}>{footer}</View> : null}
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -548,26 +714,85 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const reduceMotion = useReduceMotion();
+  const [rendered, setRendered] = useState(visible);
+  const renderedRef = useRef(visible);
+  const progress = useRef(new Animated.Value(visible ? 1 : 0)).current;
+
+  useEffect(() => {
+    let anim: Animated.CompositeAnimation | null = null;
+    if (visible) {
+      renderedRef.current = true;
+      setRendered(true);
+      if (reduceMotion) {
+        progress.setValue(1);
+        return;
+      }
+      progress.setValue(0);
+      anim = Animated.spring(progress, {
+        toValue: 1,
+        damping: 22,
+        stiffness: 260,
+        mass: 0.75,
+        useNativeDriver: true,
+      });
+      anim.start();
+    } else if (renderedRef.current) {
+      if (reduceMotion) {
+        renderedRef.current = false;
+        setRendered(false);
+        return;
+      }
+      anim = Animated.timing(progress, {
+        toValue: 0,
+        duration: 140,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      });
+      anim.start(({ finished }) => {
+        if (finished) {
+          renderedRef.current = false;
+          setRendered(false);
+        }
+      });
+    }
+    return () => anim?.stop();
+  }, [visible, reduceMotion, progress]);
+
+  if (!rendered) return null;
+
+  const boxScale = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.92, 1],
+  });
+
   return (
     <Modal
-      visible={visible}
+      visible={rendered}
       transparent
-      animationType="fade"
+      animationType="none"
       onRequestClose={() => {
         if (!confirmLoading) onCancel();
       }}
       statusBarTranslucent
     >
       <View style={styles.dialogOverlay}>
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => {
-            if (!confirmLoading) onCancel();
-          }}
-          accessibilityRole="button"
-          accessibilityLabel="Tutup dialog"
-        />
-        <View style={styles.dialogBox}>
+        <Animated.View style={[styles.modalBackdrop, { opacity: progress }]}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              if (!confirmLoading) onCancel();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Tutup dialog"
+          />
+        </Animated.View>
+        <Animated.View
+          style={[
+            styles.dialogBox,
+            !reduceMotion && { opacity: progress, transform: [{ scale: boxScale }] },
+          ]}
+        >
           <Text style={Typography.h3}>{title}</Text>
           <Text style={[Typography.body, styles.dialogMsg]}>{message}</Text>
           <View style={styles.dialogActions}>
@@ -588,7 +813,7 @@ export function ConfirmDialog({
               style={styles.dialogBtn}
             />
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
@@ -790,10 +1015,15 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semibold,
   },
 
-  fab: {
+  chipPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.96 }],
+  },
+  fabWrap: {
     position: 'absolute',
     right: Spacing.xl,
-    bottom: Spacing.lg,
+  },
+  fab: {
     backgroundColor: Colors.primaryButton,
     flexDirection: 'row',
     alignItems: 'center',

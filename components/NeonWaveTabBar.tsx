@@ -2,7 +2,6 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Home, ListChecks, Store, UserRound, Wallet } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   Animated,
   Platform,
   Pressable,
@@ -14,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
+import { triggerHaptic, useReduceMotion } from '@/components/Motion';
 import { Fonts, MAX_CONTENT_WIDTH } from '@/constants/theme';
 
 const BAR_HEIGHT = 64;
@@ -211,7 +211,7 @@ function AnimatedWaveBackdrop({
 export function NeonWaveTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const [svgWidth, setSvgWidth] = useState(0);
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceMotion = useReduceMotion();
 
   const animX = useRef(new Animated.Value(0)).current;
   const hasInitializedRef = useRef(false);
@@ -220,22 +220,6 @@ export function NeonWaveTabBar({ state, descriptors, navigation }: BottomTabBarP
   const innerWidth = Math.max(0, svgWidth - TAB_INSET * 2);
   const tabWidth = count > 0 ? innerWidth / count : 0;
   const targetX = tabWidth > 0 ? TAB_INSET + tabWidth * state.index + tabWidth / 2 : 0;
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) setReduceMotion(Boolean(enabled));
-      })
-      .catch(() => {});
-    const sub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (enabled) => {
-      setReduceMotion(Boolean(enabled));
-    });
-    return () => {
-      active = false;
-      sub?.remove?.();
-    };
-  }, []);
 
   useEffect(() => {
     if (targetX <= 0) return;
@@ -301,6 +285,7 @@ export function NeonWaveTabBar({ state, descriptors, navigation }: BottomTabBarP
                 canPreventDefault: true,
               });
               if (!focused && !event.defaultPrevented) {
+                triggerHaptic('selection');
                 navigation.navigate(route.name, route.params);
               }
             };
