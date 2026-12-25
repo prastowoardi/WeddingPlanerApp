@@ -24,6 +24,11 @@ create table if not exists public.wedding_members (
 alter table public.wedding_workspaces enable row level security;
 alter table public.wedding_members enable row level security;
 
+-- Hak akses tabel untuk user yang sudah login (akses baris tetap dibatasi oleh RLS)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.wedding_workspaces to authenticated;
+grant select, insert, delete on table public.wedding_members to authenticated;
+
 -- Helper agar policy tidak rekursif
 create or replace function public.is_wedding_member(p_wedding_id uuid)
 returns boolean
@@ -36,6 +41,7 @@ as $$
     where wedding_id = p_wedding_id and user_id = auth.uid()
   );
 $$;
+grant execute on function public.is_wedding_member(uuid) to authenticated;
 
 -- Policy wedding_workspaces
 drop policy if exists "members can read workspace" on public.wedding_workspaces;
