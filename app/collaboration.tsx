@@ -89,7 +89,7 @@ export default function CollaborationScreen() {
       return;
     }
     const normalized = email.trim().toLowerCase();
-    if (state.members.some((m) => m.email.toLowerCase() === normalized)) {
+    if (state.members.some((m) => m.email.trim().toLowerCase() === normalized)) {
       setError('Email ini sudah ada di daftar anggota.');
       return;
     }
@@ -257,20 +257,31 @@ export default function CollaborationScreen() {
             Belum ada aktivitas tercatat.
           </Text>
         ) : (
-          state.activities.slice(0, 12).map((act, idx) => (
-            <View key={act.id} style={[styles.actRow, idx > 0 && styles.memberBorder]}>
-              <Text style={Typography.body}>{act.message}</Text>
-              <Text style={Typography.caption}>
-                {act.actor} · {formatDateID(toIsoDate(new Date(act.timestamp)))}
-              </Text>
-            </View>
-          ))
+          state.activities.slice(0, 12).map((act, idx) => {
+            const parsedDate = new Date(act.timestamp);
+            const dateLabel = Number.isNaN(parsedDate.getTime())
+              ? '-'
+              : formatDateID(toIsoDate(parsedDate));
+            return (
+              <View key={act.id} style={[styles.actRow, idx > 0 && styles.memberBorder]}>
+                <Text style={Typography.body}>{act.message}</Text>
+                <Text style={Typography.caption}>
+                  {act.actor} · {dateLabel}
+                </Text>
+              </View>
+            );
+          })
         )}
       </Card>
 
       <BottomSheet
         visible={inviteOpen}
-        onClose={() => setInviteOpen(false)}
+        onClose={() => {
+          setInviteOpen(false);
+          setName('');
+          setEmail('');
+          setError('');
+        }}
         title="Catat Undangan Pasangan"
         footer={<AppButton label="Tambahkan ke Daftar" onPress={handleInvite} />}
       >
@@ -342,19 +353,32 @@ export default function CollaborationScreen() {
         danger={false}
         onCancel={() => setRegenConfirm(false)}
         onConfirm={() => {
-          regenerateInviteCode();
           setRegenConfirm(false);
+          void regenerateInviteCode().then((res) => {
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            setCopyFeedback(res.ok ? 'Kode undangan diperbarui' : res.error || 'Gagal memperbarui kode');
+            copyTimerRef.current = setTimeout(() => setCopyFeedback(''), 2500);
+          });
         }}
       />
 
       <ConfirmDialog
         visible={Boolean(memberToRemove)}
         title="Hapus anggota?"
-        message={`${memberToRemove?.name ?? ''} akan dihapus dari daftar anggota workspace.`}
+        message={memberToRemove ? `${memberToRemove.name} akan dihapus dari daftar anggota workspace.` : 'Anggota akan dihapus dari workspace.'}
         onCancel={() => setMemberToRemove(null)}
         onConfirm={() => {
-          if (memberToRemove) removeMember(memberToRemove.id);
+          const target = memberToRemove;
           setMemberToRemove(null);
+          if (target) {
+            void removeMember(target.id).then((res) => {
+              if (!res.ok) {
+                if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+                setCopyFeedback(res.error || 'Gagal menghapus anggota.');
+                copyTimerRef.current = setTimeout(() => setCopyFeedback(''), 3000);
+              }
+            });
+          }
         }}
       />
     </Screen>

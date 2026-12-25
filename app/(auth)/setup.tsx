@@ -35,6 +35,7 @@ export default function WeddingSetupScreen() {
 
   const [joinCode, setJoinCode] = useState('');
   const [joining, setJoining] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [joinError, setJoinError] = useState('');
 
   const pickPhoto = async () => {
@@ -54,6 +55,7 @@ export default function WeddingSetupScreen() {
   };
 
   const handleJoin = async () => {
+    if (joining || saving) return;
     setJoinError('');
     setJoining(true);
     const res = await joinWorkspaceByCode(joinCode);
@@ -62,10 +64,12 @@ export default function WeddingSetupScreen() {
       setJoinError(res.error || 'Gagal bergabung ke workspace.');
       return;
     }
-    router.replace('/(tabs)');
+    if (res.hasWedding) router.replace('/(tabs)');
+    else setJoinError('Berhasil bergabung, silakan lengkapi detail pernikahan Anda.');
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (saving || joining) return;
     const next: Record<string, string> = {};
     if (!brideName.trim()) next.brideName = 'Nama calon pengantin wanita wajib diisi.';
     if (!groomName.trim()) next.groomName = 'Nama calon pengantin pria wajib diisi.';
@@ -77,7 +81,8 @@ export default function WeddingSetupScreen() {
       return;
     }
 
-    saveWeddingSetup(
+    setSaving(true);
+    const res = await saveWeddingSetup(
       {
         brideName: brideName.trim(),
         groomName: groomName.trim(),
@@ -89,6 +94,12 @@ export default function WeddingSetupScreen() {
       },
       loadChecklist
     );
+    setSaving(false);
+
+    if (!res.ok) {
+      setErrors({ photo: res.error || 'Gagal menyimpan detail pernikahan.' });
+      return;
+    }
 
     if (isEditing) router.back();
     else router.replace('/(tabs)');
@@ -241,7 +252,8 @@ export default function WeddingSetupScreen() {
 
       <AppButton
         label={isEditing ? 'Simpan Perubahan' : 'Simpan & Buka Dashboard'}
-        onPress={handleSave}
+        loading={saving}
+        onPress={() => void handleSave()}
         style={styles.submitBtn}
       />
     </Screen>

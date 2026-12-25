@@ -14,7 +14,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react-native';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { Screen } from '@/components/Screen';
@@ -57,7 +57,17 @@ export default function ProfileScreen() {
 
   const [fullName, setFullName] = useState(state.user?.fullName ?? '');
   const [email, setEmail] = useState(state.user?.email ?? '');
-  const [profileErr, setProfileErr] = useState('');
+  const [nameErr, setNameErr] = useState('');
+  const [emailErr, setEmailErr] = useState('');
+  const mountedRef = useRef(true);
+  const importingRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const [otaInfo, setOtaInfo] = useState<OtaInfo | null>(null);
   const [checkingOta, setCheckingOta] = useState(false);
@@ -95,6 +105,8 @@ export default function ProfileScreen() {
   };
 
   const handleImportJson = async () => {
+    if (importingRef.current) return;
+    importingRef.current = true;
     setDataFeedback(null);
     try {
       const picked = await DocumentPicker.getDocumentAsync({
@@ -108,6 +120,9 @@ export default function ProfileScreen() {
         raw = await asset.file.text();
       } else {
         const res = await fetch(asset.uri);
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
         raw = await res.text();
       }
       const result = importStateJson(raw);
@@ -118,45 +133,54 @@ export default function ProfileScreen() {
       }
     } catch {
       setDataFeedback({ tone: 'error', text: 'Gagal membaca file JSON yang dipilih.' });
+    } finally {
+      importingRef.current = false;
     }
   };
 
   const handleCheckOta = async () => {
+    if (checkingOta) return;
     setCheckingOta(true);
     setOtaFeedback(null);
-    const res = await checkAndApplyOtaUpdate();
-    setCheckingOta(false);
-    setOtaFeedback({
-      tone:
-        res.status === 'error'
-          ? 'error'
-          : res.status === 'updated' || res.status === 'up-to-date'
-            ? 'success'
-            : 'info',
-      text: res.message,
-    });
+    try {
+      const res = await checkAndApplyOtaUpdate();
+      if (!mountedRef.current) return;
+      setOtaFeedback({
+        tone:
+          res.status === 'error'
+            ? 'error'
+            : res.status === 'updated' || res.status === 'up-to-date'
+              ? 'success'
+              : 'info',
+        text: res.message,
+      });
+    } catch {
+      if (mountedRef.current) {
+        setOtaFeedback({ tone: 'error', text: 'Gagal mengecek pembaruan saat ini.' });
+      }
+    } finally {
+      if (mountedRef.current) setCheckingOta(false);
+    }
   };
 
   const handleSaveProfile = () => {
-    if (fullName.trim().length < 2) {
-      setProfileErr('Nama lengkap minimal 2 karakter.');
-      return;
-    }
-    if (!isValidEmail(email)) {
-      setProfileErr('Masukkan alamat email yang valid.');
-      return;
-    }
+    const nextNameErr = fullName.trim().length < 2 ? 'Nama lengkap minimal 2 karakter.' : '';
+    const nextEmailErr = !isValidEmail(email) ? 'Masukkan alamat email yang valid.' : '';
+    setNameErr(nextNameErr);
+    setEmailErr(nextEmailErr);
+    if (nextNameErr || nextEmailErr) return;
     updateUserProfile(fullName, email);
-    setProfileErr('');
     setEditProfileOpen(false);
   };
 
-  const initials = (state.user?.fullName || 'WP')
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0].toUpperCase())
-    .join('');
+  const initials =
+    (state.user?.fullName || 'WP')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => (Array.from(p)[0] ?? '').toUpperCase())
+      .join('') || 'WP';
 
   return (
     <Screen bottomPadding={124}>
@@ -214,7 +238,8 @@ export default function ProfileScreen() {
           onPress={() => {
             setFullName(state.user?.fullName ?? '');
             setEmail(state.user?.email ?? '');
-            setProfileErr('');
+            setNameErr('');
+            setEmailErr('');
             setEditProfileOpen(true);
           }}
         />
@@ -331,19 +356,20 @@ export default function ProfileScreen() {
           value={fullName}
           onChangeText={(t) => {
             setFullName(t);
-            if (profileErr) setProfileErr('');
+            if (nameErr) setNameErr('');
           }}
+          error={nameErr || undefined}
         />
         <AppInput
           label="Alamat Email"
           value={email}
           onChangeText={(t) => {
             setEmail(t);
-            if (profileErr) setProfileErr('');
+            if (emailErr) setEmailErr('');
           }}
           keyboardType="email-address"
           autoCapitalize="none"
-          error={profileErr || undefined}
+          error={emailErr || undefined}
         />
       </BottomSheet>
 
@@ -432,8 +458,9 @@ export default function ProfileScreen() {
         onCancel={() => setDeleteConfirm(false)}
         onConfirm={() => {
           setDeleteConfirm(false);
-          void deleteAccount().then(() => {
-            router.replace('/(auth)/onboarding');
+          void deleteAccount().then((ok) => {
+            if (ok) router.replace('/(auth)/onboarding');
+            else setDataFeedback({ tone: 'error', text: 'Gagal menghapus data lokal. Silakan coba lagi.' });
           });
         }}
       />

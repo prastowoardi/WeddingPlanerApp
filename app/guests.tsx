@@ -81,7 +81,8 @@ export default function GuestsScreen() {
       setError('Nama tamu wajib diisi.');
       return;
     }
-    const pax = Math.max(1, Number.parseInt(paxRaw.replace(/[^\d]/g, ''), 10) || 1);
+    const parsedPax = Number.parseInt(paxRaw.replace(/[^\d]/g, ''), 10);
+    const pax = Math.min(50, Math.max(1, Number.isFinite(parsedPax) ? parsedPax : 1));
     const payload = {
       name: name.trim(),
       group,
@@ -116,12 +117,19 @@ export default function GuestsScreen() {
       ? `${state.wedding.brideName} & ${state.wedding.groomName}`
       : 'kami';
     const dateText = state.wedding ? formatDateID(state.wedding.weddingDate) : 'tanggal acara';
-    const locText = state.invitation.venueName || state.wedding?.location || 'lokasi acara';
+    const locText =
+      state.invitation.venueName.trim() || state.wedding?.location.trim() || 'lokasi acara';
     const msg = `Halo ${guest.name}, kami mengundang Anda hadir di pernikahan ${couple} pada ${dateText} di ${locText}. ${state.invitation.message}`;
     const digits = guest.phone.replace(/[^\d]/g, '');
     try {
       if (digits.length >= 8) {
-        const normalized = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+        const normalized = digits.startsWith('00')
+          ? digits.slice(2)
+          : digits.startsWith('0')
+            ? `62${digits.slice(1)}`
+            : digits.startsWith('8')
+              ? `62${digits}`
+              : digits;
         const waUrl = `https://wa.me/${normalized}?text=${encodeURIComponent(msg)}`;
         const supported = await Linking.canOpenURL(waUrl).catch(() => false);
         if (supported) {
@@ -130,10 +138,7 @@ export default function GuestsScreen() {
           return;
         }
       }
-      const res = await Share.share({ message: msg });
-      if (res.action === Share.sharedAction) {
-        updateGuest(guest.id, { invitationSent: true });
-      }
+      await Share.share({ message: msg });
     } catch {
       // User cancelled or sharing unavailable
     }

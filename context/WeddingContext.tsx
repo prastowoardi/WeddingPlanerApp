@@ -76,6 +76,44 @@ const initialState: AppState = {
 interface AuthResult {
   ok: boolean;
   error?: string;
+  hasWedding?: boolean;
+  needsEmailConfirmation?: boolean;
+}
+
+interface ActionResult {
+  ok: boolean;
+  error?: string;
+  code?: string;
+}
+
+function isLocalFileUri(uri?: string): boolean {
+  if (!uri) return false;
+  return uri.startsWith('file://') || uri.startsWith('content://') || uri.startsWith('ph://');
+}
+
+function buildSharedPayload(s: AppState) {
+  const wedding = s.wedding
+    ? {
+        ...s.wedding,
+        couplePhotoUri: isLocalFileUri(s.wedding.couplePhotoUri)
+          ? undefined
+          : s.wedding.couplePhotoUri,
+      }
+    : null;
+  return {
+    wedding,
+    tasks: s.tasks,
+    expenses: s.expenses,
+    vendors: s.vendors,
+    guests: s.guests,
+    events: s.events,
+    moodboards: s.moodboards,
+    invitation: s.invitation,
+    tables: s.tables,
+    documents: s.documents,
+    members: s.members,
+    activities: s.activities,
+  };
 }
 
 export type SyncStatus = 'local' | 'connecting' | 'synced' | 'syncing' | 'error';
@@ -100,13 +138,13 @@ interface WeddingContextValue {
   loginAccount: (email: string, password: string) => Promise<AuthResult>;
   logoutAccount: () => void;
   updateUserProfile: (fullName: string, email: string) => void;
-  deleteAccount: () => Promise<void>;
+  deleteAccount: () => Promise<boolean>;
 
   // Wedding setup
   saveWeddingSetup: (
     info: Omit<WeddingInfo, 'inviteCode'> & { inviteCode?: string },
     loadStarterChecklist?: boolean
-  ) => void;
+  ) => Promise<ActionResult>;
 
   // Tasks
   addTask: (task: Omit<TaskItem, 'id' | 'createdAt' | 'completed'>) => void;
@@ -159,8 +197,8 @@ interface WeddingContextValue {
 
   // Collaboration
   invitePartner: (name: string, email: string) => void;
-  removeMember: (id: string) => void;
-  regenerateInviteCode: () => void;
+  removeMember: (id: string) => Promise<ActionResult>;
+  regenerateInviteCode: () => Promise<ActionResult>;
 
   // Notification prefs
   updateNotificationPrefs: (patch: Partial<NotificationPrefs>) => void;
@@ -197,53 +235,102 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
   const canPersistRef = useRef(false);
   const latestStateRef = useRef<AppState>(initialState);
   const revisionRef = useRef<number>(0);
-  const applyingRemoteRef = useRef<boolean>(false);
+  const lastRemoteHashRef = useRef<string | null>(null);
+  const workspaceIdRef = useRef<string | null>(null);
   const userIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     latestStateRef.current = state;
   }, [state]);
 
-  const applyRemoteSnapshot = useCallback((remoteJson: Partial<AppState> | null | undefined, remoteRevision: number) => {
-    if (!remoteJson || typeof remoteJson !== 'object') return;
-    if (remoteRevision <= revisionRef.current) return;
-    revisionRef.current = remoteRevision;
-    applyingRemoteRef.current = true;
-    const tables = Array.isArray(remoteJson.tables) ? remoteJson.tables : [];
-    const validTableIds = new Set(tables.map((t) => t.id));
-    const guests = (Array.isArray(remoteJson.guests) ? remoteJson.guests : []).map((g) =>
-      g.tableId && !validTableIds.has(g.tableId) ? { ...g, tableId: undefined } : g
-    );
-    setState((prev) => ({
-      ...prev,
-      wedding: remoteJson.wedding ?? prev.wedding,
-      tasks: Array.isArray(remoteJson.tasks) ? remoteJson.tasks : prev.tasks,
-      expenses: Array.isArray(remoteJson.expenses) ? remoteJson.expenses : prev.expenses,
-      vendors: Array.isArray(remoteJson.vendors) ? remoteJson.vendors : prev.vendors,
-      guests,
-      events: Array.isArray(remoteJson.events) ? remoteJson.events : prev.events,
-      moodboards: Array.isArray(remoteJson.moodboards) ? remoteJson.moodboards : prev.moodboards,
-      invitation: { ...defaultInvitation, ...(remoteJson.invitation ?? prev.invitation) },
-      tables,
-      documents: Array.isArray(remoteJson.documents) ? remoteJson.documents : prev.documents,
-      members: Array.isArray(remoteJson.members) ? remoteJson.members : prev.members,
-      activities: Array.isArray(remoteJson.activities) ? remoteJson.activities : prev.activities,
+  useEffect(() => {
+    workspaceIdRef.current = workspaceId;
+  }, [workspaceId]);
+
+  const applyRemoteSnapshot = useCallback(
+    (
+      remoteJson: Partial<AppState> | null | undefined,
+      remoteRevision: number,
+      dbMembers?: PartnerMember[],
+      userRole?: 'Owner' | 'Partner'
+    ) => {
+      if (!remoteJson || typeof remoteJson !== 'object') return;
+      if (remoteRevision <= revisionRef.current) return;
+      revisionRef.current = remoteRevision;
+
+      const prevSnap = latestStateRef.current;
+      const tables = Array.isArray(remoteJson.tables) ? remoteJson.tables : prevSnap.tables;
+      const validTableIds = new Set(tables.map((t) => t.id));
+      const rawGuests = Array.isArray(remoteJson.guests) ? remoteJson.guests : prevSnap.guests;
+      const guests = rawGuests.map((g) =>
+        g.tableId && !validTableIds.has(g.tableId) ? { ...g, tableId: undefined } : g
+      );
+      const nextWedding = remoteJson.wedding
+        ? {
+            ...remoteJson.wedding,
+            couplePhotoUri: remoteJson.wedding.couplePhotoUri ?? prevSnap.wedding?.couplePhotoUri,
+          }
+        : prevSnap.wedding;
+      const nextState: AppState = {
+        ...prevSnap,
+        user:
+          prevSnap.user && userRole ? { ...prevSnap.user, role: userRole } : prevSnap.user,
+        wedding: nextWedding,
+        tasks: Array.isArray(remoteJson.tasks) ? remoteJson.tasks : prevSnap.tasks,
+        expenses: Array.isArray(remoteJson.expenses) ? remoteJson.expenses : prevSnap.expenses,
+        vendors: Array.isArray(remoteJson.vendors) ? remoteJson.vendors : prevSnap.vendors,
+        guests,
+        events: Array.isArray(remoteJson.events) ? remoteJson.events : prevSnap.events,
+        moodboards: Array.isArray(remoteJson.moodboards)
+          ? remoteJson.moodboards
+          : prevSnap.moodboards,
+        invitation: { ...defaultInvitation, ...(remoteJson.invitation ?? prevSnap.invitation) },
+        tables,
+        documents: Array.isArray(remoteJson.documents) ? remoteJson.documents : prevSnap.documents,
+        members:
+          dbMembers && dbMembers.length > 0
+            ? dbMembers
+            : Array.isArray(remoteJson.members)
+              ? remoteJson.members
+              : prevSnap.members,
+        activities: Array.isArray(remoteJson.activities)
+          ? remoteJson.activities
+          : prevSnap.activities,
+      };
+      lastRemoteHashRef.current = JSON.stringify(buildSharedPayload(nextState));
+      latestStateRef.current = nextState;
+      setState(nextState);
+    },
+    []
+  );
+
+  const fetchDbMembers = useCallback(async (weddingId: string): Promise<PartnerMember[]> => {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('wedding_members')
+      .select('user_id, name, email, role')
+      .eq('wedding_id', weddingId)
+      .order('created_at', { ascending: true });
+    if (error || !data) return [];
+    return data.map((row) => ({
+      id: row.user_id as string,
+      name: (row.name as string) || (row.email as string)?.split('@')[0] || 'Anggota',
+      email: (row.email as string) || '',
+      role: row.role === 'Owner' ? 'Owner' : 'Partner',
+      status: 'Aktif' as const,
     }));
-    setTimeout(() => {
-      applyingRemoteRef.current = false;
-    }, 80);
   }, []);
 
   const hydrateCloudWorkspace = useCallback(
-    async (userId: string) => {
-      if (!supabase) return;
+    async (userId: string): Promise<{ hasWedding: boolean; role?: 'Owner' | 'Partner' }> => {
+      if (!supabase) return { hasWedding: Boolean(latestStateRef.current.wedding) };
       userIdRef.current = userId;
       setSyncStatus('connecting');
       setSyncError(null);
       try {
         const { data: membership, error: memErr } = await supabase
           .from('wedding_members')
-          .select('wedding_id')
+          .select('wedding_id, role')
           .eq('user_id', userId)
           .order('created_at', { ascending: false })
           .limit(1)
@@ -251,11 +338,15 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
 
         if (memErr) throw memErr;
         if (!membership?.wedding_id) {
+          workspaceIdRef.current = null;
           setWorkspaceId(null);
+          revisionRef.current = 0;
+          lastRemoteHashRef.current = null;
           setSyncStatus('synced');
-          return;
+          return { hasWedding: false };
         }
 
+        const role: 'Owner' | 'Partner' = membership.role === 'Owner' ? 'Owner' : 'Partner';
         const { data: ws, error: wsErr } = await supabase
           .from('wedding_workspaces')
           .select('id, state_json, revision')
@@ -263,18 +354,38 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
           .single();
 
         if (wsErr) throw wsErr;
+        if (workspaceIdRef.current !== ws.id) {
+          revisionRef.current = 0;
+          lastRemoteHashRef.current = null;
+        }
+        workspaceIdRef.current = ws.id;
         setWorkspaceId(ws.id);
-        revisionRef.current = Math.max(revisionRef.current, Number(ws.revision) || 0);
-        if (ws.state_json && Object.keys(ws.state_json as Record<string, unknown>).length > 0) {
-          applyRemoteSnapshot(ws.state_json as Partial<AppState>, Number(ws.revision) || 1);
+
+        const dbMembers = await fetchDbMembers(ws.id);
+        const wsRev = Number(ws.revision);
+        const safeRev = Number.isFinite(wsRev) && wsRev > 0 ? wsRev : 1;
+        const remoteJson = ws.state_json as Partial<AppState> | null | undefined;
+        if (remoteJson && Object.keys(remoteJson).length > 0) {
+          applyRemoteSnapshot(remoteJson, safeRev, dbMembers, role);
+        } else {
+          revisionRef.current = Math.max(revisionRef.current, safeRev);
+          if (dbMembers.length > 0) {
+            setState((prev) => ({
+              ...prev,
+              user: prev.user ? { ...prev.user, role } : prev.user,
+              members: dbMembers,
+            }));
+          }
         }
         setSyncStatus('synced');
+        return { hasWedding: Boolean(remoteJson?.wedding ?? latestStateRef.current.wedding), role };
       } catch (err) {
         setSyncStatus('error');
-        setSyncError(err instanceof Error ? err.message : 'Gagal menyinkronkan workspace cloud.');
+        setSyncError(err instanceof Error ? friendlyErrorMessage(err.message) : 'Gagal menyinkronkan workspace cloud.');
+        return { hasWedding: Boolean(latestStateRef.current.wedding) };
       }
     },
-    [applyRemoteSnapshot]
+    [applyRemoteSnapshot, fetchDbMembers]
   );
 
   // Realtime subscription to workspace updates from partner device
@@ -291,12 +402,14 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
           filter: `id=eq.${workspaceId}`,
         },
         (payload) => {
-          const row = payload.new as { state_json?: Partial<AppState>; revision?: number; updated_by?: string };
-          if (row.updated_by && row.updated_by === userIdRef.current && (row.revision ?? 0) <= revisionRef.current) {
+          const row = payload.new as { state_json?: Partial<AppState>; revision?: number | string; updated_by?: string };
+          const rev = Number(row.revision);
+          if (!Number.isFinite(rev)) return;
+          if (row.updated_by && row.updated_by === userIdRef.current && rev <= revisionRef.current) {
             return;
           }
-          if (row.state_json && typeof row.revision === 'number') {
-            applyRemoteSnapshot(row.state_json, row.revision);
+          if (row.state_json) {
+            applyRemoteSnapshot(row.state_json, rev);
             setSyncStatus('synced');
           }
         }
@@ -348,59 +461,91 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    let active = true;
     void loadState().then(async () => {
-      if (!supabase) return;
-      const { data } = await supabase.auth.getSession();
-      if (data.session?.user) {
-        await hydrateCloudWorkspace(data.session.user.id);
-      } else {
+      if (!supabase || !active) return;
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw error;
+        if (!active) return;
+        if (data.session?.user) {
+          await hydrateCloudWorkspace(data.session.user.id);
+        } else {
+          setSyncStatus('local');
+        }
+      } catch (err) {
+        if (!active) return;
+        setSyncStatus('error');
+        setSyncError(err instanceof Error ? friendlyErrorMessage(err.message) : 'Gagal memeriksa sesi cloud.');
+      }
+    });
+
+    const authSub = supabase?.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        userIdRef.current = null;
+        workspaceIdRef.current = null;
+        revisionRef.current = 0;
+        lastRemoteHashRef.current = null;
+        setWorkspaceId(null);
         setSyncStatus('local');
       }
     });
+
+    return () => {
+      active = false;
+      authSub?.data.subscription.unsubscribe();
+    };
   }, [loadState, hydrateCloudWorkspace]);
 
   // Debounced push of shared wedding data to Supabase workspace
   useEffect(() => {
-    if (!supabase || !isHydrated || !workspaceId || !state.wedding || applyingRemoteRef.current) {
+    if (!supabase || !isHydrated || !workspaceId || !state.wedding) {
+      return;
+    }
+    const payload = buildSharedPayload(state);
+    const payloadHash = JSON.stringify(payload);
+    if (lastRemoteHashRef.current === payloadHash) {
       return;
     }
     if (cloudPushTimer.current) clearTimeout(cloudPushTimer.current);
+    const targetWorkspaceId = workspaceId;
+    const targetUserId = userIdRef.current;
     cloudPushTimer.current = setTimeout(async () => {
       cloudPushTimer.current = null;
-      if (!supabase || !userIdRef.current) return;
+      if (!supabase || !targetUserId || workspaceIdRef.current !== targetWorkspaceId) return;
       setSyncStatus('syncing');
-      const nextRev = revisionRef.current + 1;
-      const sharedPayload = {
-        wedding: state.wedding,
-        tasks: state.tasks,
-        expenses: state.expenses,
-        vendors: state.vendors,
-        guests: state.guests,
-        events: state.events,
-        moodboards: state.moodboards,
-        invitation: state.invitation,
-        tables: state.tables,
-        documents: state.documents,
-        members: state.members,
-        activities: state.activities,
-      };
-      const { error } = await supabase
+      const expectedRev = revisionRef.current;
+      const nextRev = expectedRev + 1;
+      const { data: updated, error } = await supabase
         .from('wedding_workspaces')
         .update({
-          state_json: sharedPayload,
+          state_json: payload,
           revision: nextRev,
-          updated_by: userIdRef.current,
+          updated_by: targetUserId,
           updated_at: new Date().toISOString(),
         })
-        .eq('id', workspaceId);
+        .eq('id', targetWorkspaceId)
+        .eq('revision', expectedRev)
+        .select('revision')
+        .maybeSingle();
+
+      if (workspaceIdRef.current !== targetWorkspaceId || userIdRef.current !== targetUserId) {
+        return;
+      }
       if (error) {
         setSyncStatus('error');
-        setSyncError(error.message);
-      } else {
-        revisionRef.current = nextRev;
-        setSyncStatus('synced');
-        setSyncError(null);
+        setSyncError(friendlyErrorMessage(error.message));
+        return;
       }
+      if (!updated) {
+        // Optimistic concurrency conflict: another device pushed a newer revision.
+        await hydrateCloudWorkspace(targetUserId);
+        return;
+      }
+      revisionRef.current = Number(updated.revision) || nextRev;
+      lastRemoteHashRef.current = payloadHash;
+      setSyncStatus('synced');
+      setSyncError(null);
     }, 500);
     return () => {
       if (cloudPushTimer.current) clearTimeout(cloudPushTimer.current);
@@ -408,18 +553,8 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
   }, [
     workspaceId,
     isHydrated,
-    state.wedding,
-    state.tasks,
-    state.expenses,
-    state.vendors,
-    state.guests,
-    state.events,
-    state.moodboards,
-    state.invitation,
-    state.tables,
-    state.documents,
-    state.members,
-    state.activities,
+    hydrateCloudWorkspace,
+    state,
   ]);
 
   useEffect(() => {
@@ -473,13 +608,17 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
         if (!data.session) {
           return {
             ok: false,
+            needsEmailConfirmation: true,
             error:
               'Pendaftaran berhasil! Cek email Anda untuk konfirmasi akun sebelum masuk.',
           };
         }
         if (data.user) {
           userIdRef.current = data.user.id;
-          await hydrateCloudWorkspace(data.user.id);
+          workspaceIdRef.current = null;
+          setWorkspaceId(null);
+          revisionRef.current = 0;
+          lastRemoteHashRef.current = null;
         }
       }
 
@@ -491,12 +630,29 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
         createdAt: new Date().toISOString(),
       };
       const ownerMember: PartnerMember = {
-        id: generateId('mem'),
+        id: userIdRef.current ?? generateId('mem'),
         name: user.fullName,
         email: user.email,
         role: 'Owner',
         status: 'Aktif',
       };
+      if (supabase) {
+        const fresh: AppState = {
+          ...initialState,
+          hasCompletedOnboarding: true,
+          isAuthenticated: true,
+          user,
+          members: [ownerMember],
+          activities: [makeActivity('Membuat akun Wedding Planner', user.fullName)],
+        };
+        latestStateRef.current = fresh;
+        setState(fresh);
+        if (userIdRef.current) {
+          await hydrateCloudWorkspace(userIdRef.current);
+        }
+        return { ok: true, hasWedding: Boolean(latestStateRef.current.wedding) };
+      }
+
       commit((prev) => ({
         ...prev,
         hasCompletedOnboarding: true,
@@ -505,7 +661,7 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
         members: [ownerMember, ...prev.members.filter((m) => m.role !== 'Owner')],
         activities: [makeActivity('Membuat akun Wedding Planner', user.fullName), ...prev.activities].slice(0, 40),
       }));
-      return { ok: true };
+      return { ok: true, hasWedding: Boolean(latestStateRef.current.wedding) };
     },
     [commit, hydrateCloudWorkspace]
   );
@@ -523,22 +679,33 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
         const fullName =
           (data.user?.user_metadata?.full_name as string | undefined) ||
           normalizedEmail.split('@')[0];
-        commit((prev) => ({
-          ...prev,
+        if (cloudPushTimer.current) {
+          clearTimeout(cloudPushTimer.current);
+          cloudPushTimer.current = null;
+        }
+        workspaceIdRef.current = null;
+        setWorkspaceId(null);
+        revisionRef.current = 0;
+        lastRemoteHashRef.current = null;
+        const cleanSessionState: AppState = {
+          ...initialState,
           hasCompletedOnboarding: true,
           isAuthenticated: true,
           user: {
             fullName,
             email: normalizedEmail,
             passwordHash: 'supabase_auth',
-            role: prev.user?.role ?? 'Owner',
+            role: 'Owner',
             createdAt: data.user?.created_at ?? new Date().toISOString(),
           },
-        }));
+        };
+        latestStateRef.current = cleanSessionState;
+        setState(cleanSessionState);
         if (data.user) {
-          await hydrateCloudWorkspace(data.user.id);
+          const result = await hydrateCloudWorkspace(data.user.id);
+          return { ok: true, hasWedding: result.hasWedding };
         }
-        return { ok: true };
+        return { ok: true, hasWedding: false };
       }
 
       if (!state.user) {
@@ -558,17 +725,33 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
         hasCompletedOnboarding: true,
         isAuthenticated: true,
       }));
-      return { ok: true };
+      return { ok: true, hasWedding: Boolean(state.wedding) };
     },
-    [commit, state.user, hydrateCloudWorkspace]
+    [commit, state.user, state.wedding, hydrateCloudWorkspace]
   );
 
   const logoutAccount = useCallback(() => {
+    if (cloudPushTimer.current) {
+      clearTimeout(cloudPushTimer.current);
+      cloudPushTimer.current = null;
+    }
     if (supabase) {
       void supabase.auth.signOut().catch(() => {});
       userIdRef.current = null;
+      workspaceIdRef.current = null;
+      revisionRef.current = 0;
+      lastRemoteHashRef.current = null;
       setWorkspaceId(null);
+      setSyncError(null);
       setSyncStatus('local');
+      const cleared: AppState = {
+        ...initialState,
+        hasCompletedOnboarding: true,
+        isAuthenticated: false,
+      };
+      latestStateRef.current = cleared;
+      setState(cleared);
+      return;
     }
     commit((prev) => ({ ...prev, isAuthenticated: false }));
   }, [commit]);
@@ -585,23 +768,29 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         setSyncStatus('connecting');
+        const currentUser = latestStateRef.current.user;
         const { data, error } = await supabase.rpc('join_wedding_by_code', {
           p_code: code,
-          p_name: state.user?.fullName ?? '',
+          p_name: currentUser?.fullName ?? '',
         });
         if (error) {
           setSyncStatus('error');
           return { ok: false, error: friendlyErrorMessage(error.message) };
         }
-        const ws = data as { id: string; state_json?: Partial<AppState>; revision?: number };
+        const ws = data as { id: string; state_json?: Partial<AppState>; revision?: number | string };
+        workspaceIdRef.current = ws.id;
         setWorkspaceId(ws.id);
         revisionRef.current = 0;
-        if (ws.state_json) {
-          applyRemoteSnapshot(ws.state_json, Number(ws.revision) || 1);
+        lastRemoteHashRef.current = null;
+        const dbMembers = await fetchDbMembers(ws.id);
+        const wsRev = Number(ws.revision);
+        const safeRev = Number.isFinite(wsRev) && wsRev > 0 ? wsRev : 1;
+        if (ws.state_json && Object.keys(ws.state_json).length > 0) {
+          applyRemoteSnapshot(ws.state_json, safeRev, dbMembers, 'Partner');
         }
         setSyncStatus('synced');
         setSyncError(null);
-        return { ok: true };
+        return { ok: true, hasWedding: Boolean(ws.state_json?.wedding) };
       } catch (err) {
         setSyncStatus('error');
         return {
@@ -610,143 +799,183 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [state.user?.fullName, applyRemoteSnapshot]
+    [applyRemoteSnapshot, fetchDbMembers]
   );
 
   const updateUserProfile = useCallback(
     (fullName: string, email: string) => {
+      const cleanName = fullName.trim();
+      const cleanEmail = email.trim().toLowerCase();
+      const prevEmail = latestStateRef.current.user?.email?.toLowerCase();
       commit((prev) => {
         if (!prev.user) return prev;
-        const cleanName = fullName.trim();
-        const cleanEmail = email.trim().toLowerCase();
         return {
           ...prev,
           user: { ...prev.user, fullName: cleanName, email: cleanEmail },
           members: prev.members.map((m) =>
-            m.role === 'Owner' ? { ...m, name: cleanName, email: cleanEmail } : m
+            m.email.toLowerCase() === prevEmail || m.id === userIdRef.current
+              ? { ...m, name: cleanName, email: cleanEmail }
+              : m
           ),
           activities: appendActivity(prev, 'Memperbarui profil akun'),
         };
       });
+      if (supabase && userIdRef.current) {
+        void supabase.auth.updateUser({ data: { full_name: cleanName } }).catch(() => {});
+        if (workspaceIdRef.current) {
+          void supabase
+            .from('wedding_members')
+            .update({ name: cleanName })
+            .eq('wedding_id', workspaceIdRef.current)
+            .eq('user_id', userIdRef.current);
+        }
+      }
     },
     [commit]
   );
 
-  const deleteAccount = useCallback(async () => {
+  const deleteAccount = useCallback(async (): Promise<boolean> => {
     canPersistRef.current = false;
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
     }
+    if (cloudPushTimer.current) {
+      clearTimeout(cloudPushTimer.current);
+      cloudPushTimer.current = null;
+    }
     try {
+      if (supabase) {
+        await supabase.auth.signOut().catch(() => {});
+      }
       await AsyncStorage.removeItem(STORAGE_KEY);
+      userIdRef.current = null;
+      workspaceIdRef.current = null;
+      revisionRef.current = 0;
+      lastRemoteHashRef.current = null;
+      setWorkspaceId(null);
+      setSyncError(null);
+      setSyncStatus('local');
       latestStateRef.current = initialState;
       setState(initialState);
       setStorageError(null);
       canPersistRef.current = true;
+      return true;
     } catch {
       canPersistRef.current = true;
       setStorageError('Gagal menghapus data lokal.');
+      return false;
     }
   }, []);
 
   const saveWeddingSetup = useCallback(
-    (info: Omit<WeddingInfo, 'inviteCode'> & { inviteCode?: string }, loadStarterChecklist = false) => {
-      const resolvedInviteCode = info.inviteCode || state.wedding?.inviteCode || generateInviteCode();
-      commit((prev) => {
-        const wedding: WeddingInfo = {
-          ...info,
-          inviteCode: prev.wedding?.inviteCode || resolvedInviteCode,
-        };
-        const shouldSeedTasks = loadStarterChecklist && prev.tasks.length === 0;
-        const seededTasks = shouldSeedTasks ? buildStarterChecklist(wedding.weddingDate) : prev.tasks;
-        const hasWeddingDayEvent = prev.events.some((e) => e.category === 'Hari H');
-        const nextEvents = hasWeddingDayEvent
-          ? prev.events.map((e) =>
-              e.category === 'Hari H'
-                ? {
-                    ...e,
-                    date: wedding.weddingDate,
-                    location: wedding.location || e.location,
-                    title: `Hari Pernikahan ${wedding.brideName} & ${wedding.groomName}`,
-                  }
-                : e
-            )
-          : [
-              {
-                id: generateId('evt'),
-                title: `Hari Pernikahan ${wedding.brideName} & ${wedding.groomName}`,
-                date: wedding.weddingDate,
-                time: '09:00',
-                location: wedding.location,
-                category: 'Hari H' as const,
-                reminderEnabled: true,
-                notes: 'Acara utama pernikahan.',
-              },
-              ...prev.events,
-            ];
-        return {
-          ...prev,
-          wedding,
-          tasks: seededTasks,
-          events: nextEvents,
-          invitation: {
-            ...prev.invitation,
-            venueName: prev.invitation.venueName || wedding.location,
-            venueAddress: prev.invitation.venueAddress || wedding.location,
-          },
-          activities: appendActivity(prev, `Menyimpan detail pernikahan ${wedding.brideName} & ${wedding.groomName}`),
-        };
-      });
+    async (
+      info: Omit<WeddingInfo, 'inviteCode'> & { inviteCode?: string },
+      loadStarterChecklist = false
+    ): Promise<ActionResult> => {
+      const prevSnap = latestStateRef.current;
+      const resolvedInviteCode = info.inviteCode || prevSnap.wedding?.inviteCode || generateInviteCode();
+      const wedding: WeddingInfo = {
+        ...info,
+        inviteCode: prevSnap.wedding?.inviteCode || resolvedInviteCode,
+      };
+      const shouldSeedTasks = loadStarterChecklist && prevSnap.tasks.length === 0;
+      const seededTasks = shouldSeedTasks ? buildStarterChecklist(wedding.weddingDate) : prevSnap.tasks;
+      const hasWeddingDayEvent = prevSnap.events.some((e) => e.category === 'Hari H');
+      const nextEvents = hasWeddingDayEvent
+        ? prevSnap.events.map((e) =>
+            e.category === 'Hari H'
+              ? {
+                  ...e,
+                  date: wedding.weddingDate,
+                  location: wedding.location || e.location,
+                  title: `Hari Pernikahan ${wedding.brideName} & ${wedding.groomName}`,
+                }
+              : e
+          )
+        : [
+            {
+              id: generateId('evt'),
+              title: `Hari Pernikahan ${wedding.brideName} & ${wedding.groomName}`,
+              date: wedding.weddingDate,
+              time: '09:00',
+              location: wedding.location,
+              category: 'Hari H' as const,
+              reminderEnabled: true,
+              notes: 'Acara utama pernikahan.',
+            },
+            ...prevSnap.events,
+          ];
+      const nextState: AppState = {
+        ...prevSnap,
+        wedding,
+        tasks: seededTasks,
+        events: nextEvents,
+        invitation: {
+          ...prevSnap.invitation,
+          venueName: prevSnap.invitation.venueName || wedding.location,
+          venueAddress: prevSnap.invitation.venueAddress || wedding.location,
+        },
+        activities: appendActivity(prevSnap, `Menyimpan detail pernikahan ${wedding.brideName} & ${wedding.groomName}`),
+      };
+      commit(() => nextState);
 
       // Automatically create cloud workspace row on first setup when Supabase is active
-      if (supabase && !workspaceId) {
-        void (async () => {
-          if (!supabase) return;
-          let uid = userIdRef.current;
-          if (!uid) {
-            const { data: sessionData } = await supabase.auth.getSession();
-            uid = sessionData.session?.user?.id ?? null;
-            userIdRef.current = uid;
-          }
-          if (!uid) return;
-          setSyncStatus('syncing');
-          const { data: created, error } = await supabase
-            .from('wedding_workspaces')
-            .insert({
-              invite_code: resolvedInviteCode,
-              owner_id: uid,
-              state_json: { wedding: { ...info, inviteCode: resolvedInviteCode } },
-              revision: 1,
-              updated_by: uid,
-            })
-            .select('id, revision')
-            .single();
-          if (error || !created) {
-            setSyncStatus('error');
-            setSyncError(error ? friendlyErrorMessage(error.message) : 'Gagal membuat workspace cloud.');
-            return;
-          }
-          const { error: memErr } = await supabase.from('wedding_members').insert({
-            wedding_id: created.id,
-            user_id: uid,
-            name: state.user?.fullName ?? '',
-            email: state.user?.email ?? '',
-            role: 'Owner',
-          });
-          if (memErr) {
-            setSyncStatus('error');
-            setSyncError(friendlyErrorMessage(memErr.message));
-            return;
-          }
-          revisionRef.current = Number(created.revision) || 1;
-          setWorkspaceId(created.id);
-          setSyncStatus('synced');
-          setSyncError(null);
-        })();
+      if (supabase && !workspaceIdRef.current) {
+        let uid = userIdRef.current;
+        if (!uid) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          uid = sessionData.session?.user?.id ?? null;
+          userIdRef.current = uid;
+        }
+        if (!uid) {
+          return { ok: false, error: 'Sesi login tidak ditemukan. Silakan masuk kembali.' };
+        }
+        setSyncStatus('syncing');
+        const initialPayload = buildSharedPayload(nextState);
+        const { data: created, error } = await supabase
+          .from('wedding_workspaces')
+          .insert({
+            invite_code: wedding.inviteCode,
+            owner_id: uid,
+            state_json: initialPayload,
+            revision: 1,
+            updated_by: uid,
+          })
+          .select('id, revision')
+          .single();
+        if (error || !created) {
+          const msg = error ? friendlyErrorMessage(error.message) : 'Gagal membuat workspace cloud.';
+          setSyncStatus('error');
+          setSyncError(msg);
+          return { ok: false, error: msg };
+        }
+        const currentUser = latestStateRef.current.user;
+        const { error: memErr } = await supabase.from('wedding_members').insert({
+          wedding_id: created.id,
+          user_id: uid,
+          name: currentUser?.fullName ?? '',
+          email: currentUser?.email ?? '',
+          role: 'Owner',
+        });
+        if (memErr) {
+          // Clean up orphaned workspace row so retry with same code is not blocked.
+          await supabase.from('wedding_workspaces').delete().eq('id', created.id);
+          const msg = friendlyErrorMessage(memErr.message);
+          setSyncStatus('error');
+          setSyncError(msg);
+          return { ok: false, error: msg };
+        }
+        revisionRef.current = Number(created.revision) || 1;
+        lastRemoteHashRef.current = JSON.stringify(initialPayload);
+        workspaceIdRef.current = created.id;
+        setWorkspaceId(created.id);
+        setSyncStatus('synced');
+        setSyncError(null);
       }
+      return { ok: true };
     },
-    [commit, workspaceId, state.wedding?.inviteCode, state.user?.fullName, state.user?.email]
+    [commit]
   );
 
   // Tasks
@@ -1133,17 +1362,53 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
   );
 
   const removeMember = useCallback(
-    (id: string) => {
+    async (id: string): Promise<ActionResult> => {
+      if (supabase && workspaceIdRef.current) {
+        const target = latestStateRef.current.members.find((m) => m.id === id);
+        if (target?.role === 'Owner') {
+          return { ok: false, error: 'Pemilik workspace tidak dapat dihapus.' };
+        }
+        const { error } = await supabase
+          .from('wedding_members')
+          .delete()
+          .eq('wedding_id', workspaceIdRef.current)
+          .eq('user_id', id);
+        if (error) {
+          return { ok: false, error: friendlyErrorMessage(error.message) };
+        }
+      }
       commit((prev) => ({
         ...prev,
         members: prev.members.filter((m) => m.id !== id || m.role === 'Owner'),
       }));
+      return { ok: true };
     },
     [commit]
   );
 
-  const regenerateInviteCode = useCallback(() => {
-    const nextCode = generateInviteCode();
+  const regenerateInviteCode = useCallback(async (): Promise<ActionResult> => {
+    if (!latestStateRef.current.wedding) {
+      return { ok: false, error: 'Detail pernikahan belum diatur.' };
+    }
+    let nextCode = generateInviteCode();
+    if (supabase && workspaceIdRef.current) {
+      let lastError: string | null = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const { error } = await supabase
+          .from('wedding_workspaces')
+          .update({ invite_code: nextCode })
+          .eq('id', workspaceIdRef.current);
+        if (!error) {
+          lastError = null;
+          break;
+        }
+        lastError = friendlyErrorMessage(error.message);
+        nextCode = generateInviteCode();
+      }
+      if (lastError) {
+        return { ok: false, error: lastError };
+      }
+    }
     commit((prev) => {
       if (!prev.wedding) return prev;
       return {
@@ -1152,13 +1417,8 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
         activities: appendActivity(prev, 'Membuat ulang kode undangan workspace'),
       };
     });
-    if (supabase && workspaceId) {
-      void supabase
-        .from('wedding_workspaces')
-        .update({ invite_code: nextCode })
-        .eq('id', workspaceId);
-    }
-  }, [commit, workspaceId]);
+    return { ok: true, code: nextCode };
+  }, [commit]);
 
   // Notifications computed from real user data
   const updateNotificationPrefs = useCallback(
@@ -1340,7 +1600,7 @@ export function WeddingProvider({ children }: { children: React.ReactNode }) {
           ...initialState,
           ...parsed,
           hasCompletedOnboarding: true,
-          isAuthenticated: true,
+          isAuthenticated: prev.isAuthenticated,
           user: validUser ?? prev.user,
           invitation: { ...defaultInvitation, ...(parsed.invitation ?? {}) },
           notificationPrefs: { ...defaultNotificationPrefs, ...(parsed.notificationPrefs ?? {}) },

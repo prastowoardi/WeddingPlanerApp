@@ -7,7 +7,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 
 import { Colors, MAX_CONTENT_WIDTH, Spacing } from '@/constants/theme';
 
@@ -30,12 +30,16 @@ export function Screen({
   keyboardAware = true,
   bottomPadding = Spacing.xxl,
 }: ScreenProps) {
+  const insets = useSafeAreaInsets();
+  const effectiveBottomPadding = edges.includes('bottom')
+    ? bottomPadding
+    : bottomPadding + insets.bottom;
   const inner = scroll ? (
     <ScrollView
       style={styles.flex}
       contentContainerStyle={[
         styles.scrollContent,
-        { paddingBottom: bottomPadding },
+        { paddingBottom: effectiveBottomPadding },
         contentContainerStyle,
       ]}
       keyboardShouldPersistTaps="handled"

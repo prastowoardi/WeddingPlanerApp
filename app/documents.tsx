@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
 import { FileText, Plus, Trash2, Upload } from 'lucide-react-native';
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Screen } from '@/components/Screen';
 import {
@@ -29,8 +29,8 @@ const CATEGORIES: DocumentCategory[] = [
   'Desain Undangan',
 ];
 
-function formatSize(bytes?: number): string {
-  if (!bytes || bytes <= 0) return 'Catatan manual';
+function formatSize(bytes?: number, hasUri = false): string {
+  if (!bytes || bytes <= 0) return hasUri ? 'File terlampir' : 'Catatan manual';
   if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
@@ -162,12 +162,28 @@ export default function DocumentsScreen() {
             <Card key={doc.id} style={styles.docCard}>
               <Pressable
                 onPress={() => {
-                  void Share.share({
-                    message: `Dokumen: ${doc.name}\nKategori: ${doc.category}\nDitambahkan: ${formatDateID(doc.addedAt)}${doc.notes ? `\nCatatan: ${doc.notes}` : ''}`,
-                  }).catch(() => {});
+                  const summary = `Dokumen: ${doc.name}\nKategori: ${doc.category}\nDitambahkan: ${formatDateID(doc.addedAt)}${doc.notes ? `\nCatatan: ${doc.notes}` : ''}`;
+                  void (async () => {
+                    if (doc.uri) {
+                      try {
+                        if (Platform.OS === 'ios') {
+                          await Share.share({ message: summary, url: doc.uri });
+                          return;
+                        }
+                        const canOpen = await Linking.canOpenURL(doc.uri).catch(() => false);
+                        if (canOpen) {
+                          await Linking.openURL(doc.uri);
+                          return;
+                        }
+                      } catch {
+                        // Fall back to summary share if OS rejects local file URI.
+                      }
+                    }
+                    await Share.share({ message: summary }).catch(() => {});
+                  })();
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={`Bagikan ringkasan dokumen ${doc.name}`}
+                accessibilityLabel={doc.uri ? `Buka atau bagikan dokumen ${doc.name}` : `Bagikan ringkasan dokumen ${doc.name}`}
                 style={styles.docBody}
               >
                 <View style={styles.docIcon}>
@@ -178,7 +194,7 @@ export default function DocumentsScreen() {
                     {doc.name}
                   </Text>
                   <Text style={Typography.caption}>
-                    {formatSize(doc.sizeBytes)} | {formatDateID(doc.addedAt)}
+                    {formatSize(doc.sizeBytes, Boolean(doc.uri))} | {formatDateID(doc.addedAt)}
                   </Text>
                   <StatusBadge label={doc.category} tone="sage" />
                 </View>
@@ -198,7 +214,15 @@ export default function DocumentsScreen() {
 
       <BottomSheet
         visible={sheetOpen}
-        onClose={() => setSheetOpen(false)}
+        onClose={() => {
+          setSheetOpen(false);
+          setName('');
+          setNotes('');
+          setPickedUri(undefined);
+          setPickedMime(undefined);
+          setPickedSize(undefined);
+          setError('');
+        }}
         title="Tambah Dokumen"
       >
         <Pressable

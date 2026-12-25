@@ -70,15 +70,15 @@ export default function HomeScreen() {
 
   const upcomingTasks = state.tasks
     .filter((t) => !t.completed)
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+    .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
     .slice(0, 3);
 
   const upcomingEvents = state.events
     .filter((e) => {
-      const d = getDaysUntil(e.date);
+      const d = getDaysUntil(e.date ?? '');
       return d !== null && d >= 0 && e.category !== 'Hari H';
     })
-    .sort((a, b) => a.date.localeCompare(b.date))
+    .sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
     .slice(0, 2);
 
   const quickItems = [

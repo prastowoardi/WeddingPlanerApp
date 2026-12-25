@@ -38,6 +38,7 @@ interface AppButtonProps {
   disabled?: boolean;
   loading?: boolean;
   style?: ViewStyle;
+  containerStyle?: ViewStyle;
   icon?: React.ReactNode;
   fullWidth?: boolean;
   accessibilityLabel?: string;
@@ -50,6 +51,7 @@ export function AppButton({
   disabled = false,
   loading = false,
   style,
+  containerStyle,
   icon,
   fullWidth = true,
   accessibilityLabel,
@@ -85,6 +87,7 @@ export function AppButton({
     <Animated.View
       style={[
         fullWidth ? styles.fullWidth : styles.inlineWidth,
+        containerStyle,
         !reduceMotion && { transform: [{ scale }] },
       ]}
     >
@@ -391,6 +394,30 @@ export function FAB({
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   const scale = useRef(new Animated.Value(1)).current;
+  const animRef = useRef<Animated.CompositeAnimation | null>(null);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      animRef.current?.stop();
+      scale.setValue(1);
+    }
+    return () => {
+      animRef.current?.stop();
+    };
+  }, [reduceMotion, scale]);
+
+  const animateFab = (toValue: number, speed: number, bounciness: number) => {
+    if (reduceMotion) return;
+    animRef.current?.stop();
+    animRef.current = Animated.spring(scale, {
+      toValue,
+      speed,
+      bounciness,
+      useNativeDriver: true,
+    });
+    animRef.current.start();
+  };
+
   const bottom = aboveTabBar
     ? Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 12) + 96
     : Math.max(insets.bottom, Spacing.lg);
@@ -401,16 +428,8 @@ export function FAB({
           triggerHaptic('light');
           onPress();
         }}
-        onPressIn={() => {
-          if (!reduceMotion) {
-            Animated.spring(scale, { toValue: 0.92, speed: 44, bounciness: 0, useNativeDriver: true }).start();
-          }
-        }}
-        onPressOut={() => {
-          if (!reduceMotion) {
-            Animated.spring(scale, { toValue: 1, speed: 26, bounciness: 7, useNativeDriver: true }).start();
-          }
-        }}
+        onPressIn={() => animateFab(0.92, 44, 0)}
+        onPressOut={() => animateFab(1, 26, 7)}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         style={({ pressed }) => [
@@ -446,7 +465,12 @@ export function EmptyState({
       <Text style={styles.emptyTitle}>{title}</Text>
       <Text style={styles.emptyDesc}>{description}</Text>
       {actionLabel && onAction ? (
-        <AppButton label={actionLabel} onPress={onAction} fullWidth={false} style={styles.emptyBtn} />
+        <AppButton
+          label={actionLabel}
+          onPress={onAction}
+          fullWidth={false}
+          containerStyle={styles.emptyBtn}
+        />
       ) : null}
     </View>
   );
@@ -587,7 +611,8 @@ export function BottomSheet({
   const [rendered, setRendered] = useState(visible);
   const renderedRef = useRef(visible);
   const [sheetHeight, setSheetHeight] = useState(() => Math.round(Dimensions.get('window').height * 0.75));
-  const progress = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const [measured, setMeasured] = useState(false);
+  const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     let anim: Animated.CompositeAnimation | null = null;
@@ -646,7 +671,7 @@ export function BottomSheet({
     >
       <KeyboardAvoidingView
         style={styles.modalOverlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <Animated.View style={[styles.modalBackdrop, { opacity: progress }]}>
           <Pressable
@@ -659,11 +684,14 @@ export function BottomSheet({
         <Animated.View
           onLayout={(e) => {
             const h = Math.round(e.nativeEvent.layout.height);
-            if (h > 100 && Math.abs(h - sheetHeight) > 8) setSheetHeight(h);
+            if (h > 100 && (!measured || Math.abs(h - sheetHeight) > 8)) {
+              setSheetHeight(h);
+              setMeasured(true);
+            }
           }}
           style={[
             styles.sheetContainer,
-            { paddingBottom: Math.max(insets.bottom, Spacing.lg) },
+            { paddingBottom: Math.max(insets.bottom, Spacing.lg), opacity: measured || reduceMotion ? 1 : 0 },
             !reduceMotion && { transform: [{ translateY }] },
           ]}
         >
@@ -717,7 +745,7 @@ export function ConfirmDialog({
   const reduceMotion = useReduceMotion();
   const [rendered, setRendered] = useState(visible);
   const renderedRef = useRef(visible);
-  const progress = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     let anim: Animated.CompositeAnimation | null = null;

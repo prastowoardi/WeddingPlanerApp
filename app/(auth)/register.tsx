@@ -19,6 +19,7 @@ export default function RegisterScreen() {
   const [agreed, setAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [infoMsg, setInfoMsg] = useState('');
 
   const handleSubmit = async () => {
     const next: Record<string, string> = {};
@@ -33,11 +34,17 @@ export default function RegisterScreen() {
       return;
     }
 
+    setInfoMsg('');
     setSubmitting(true);
     const res = await registerAccount(fullName, email, password);
     setSubmitting(false);
 
     if (!res.ok) {
+      if (res.needsEmailConfirmation) {
+        setErrors({});
+        setInfoMsg(res.error || 'Pendaftaran berhasil! Cek email Anda untuk konfirmasi.');
+        return;
+      }
       setErrors({ form: res.error || 'Pendaftaran gagal.' });
       return;
     }
@@ -63,6 +70,12 @@ export default function RegisterScreen() {
           tone={isCloudEnabled ? 'success' : 'sage'}
         />
       </View>
+
+      {infoMsg ? (
+        <View style={{ backgroundColor: Colors.successBg, borderColor: '#BDD0C2', borderWidth: 1, borderRadius: Radius.md, padding: Spacing.md, marginBottom: Spacing.lg }}>
+          <Text style={[Typography.caption, { color: Colors.successText }]}>{infoMsg}</Text>
+        </View>
+      ) : null}
 
       {errors.form ? (
         <ErrorBanner

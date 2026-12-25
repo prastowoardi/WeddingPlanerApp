@@ -14,6 +14,8 @@ import {
 // Shared module-level reduce-motion state so mounting 20+ controls uses one OS listener.
 let cachedReduceMotion = false;
 let listenerInitialized = false;
+let receivedLiveEvent = false;
+let removeListenerSub: { remove?: () => void } | null = null;
 const subscribers = new Set<(val: boolean) => void>();
 
 function ensureReduceMotionListener() {
@@ -21,14 +23,17 @@ function ensureReduceMotionListener() {
   listenerInitialized = true;
   AccessibilityInfo.isReduceMotionEnabled()
     .then((enabled) => {
+      if (receivedLiveEvent) return;
       cachedReduceMotion = Boolean(enabled);
       subscribers.forEach((cb) => cb(cachedReduceMotion));
     })
     .catch(() => {});
-  AccessibilityInfo.addEventListener?.('reduceMotionChanged', (enabled) => {
+  removeListenerSub?.remove?.();
+  removeListenerSub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (enabled) => {
+    receivedLiveEvent = true;
     cachedReduceMotion = Boolean(enabled);
     subscribers.forEach((cb) => cb(cachedReduceMotion));
-  });
+  }) ?? null;
 }
 
 export function useReduceMotion(): boolean {

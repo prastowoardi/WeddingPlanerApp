@@ -67,8 +67,10 @@ export default function CalendarScreen() {
   const eventDates = useMemo(() => new Set(state.events.map((e) => e.date)), [state.events]);
 
   const displayedEvents = useMemo(() => {
-    if (selectedDate) return state.events.filter((e) => e.date === selectedDate);
-    return [...state.events].sort((a, b) => a.date.localeCompare(b.date));
+    const sortByDateTime = (a: CalendarEventItem, b: CalendarEventItem) =>
+      a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '');
+    if (selectedDate) return state.events.filter((e) => e.date === selectedDate).sort(sortByDateTime);
+    return [...state.events].sort(sortByDateTime);
   }, [state.events, selectedDate]);
 
   const shiftMonth = (delta: number) => {
@@ -105,8 +107,12 @@ export default function CalendarScreen() {
 
   const handleSave = () => {
     const next: Record<string, string> = {};
+    const cleanTime = time.trim() || '10:00';
     if (!title.trim()) next.title = 'Judul jadwal wajib diisi.';
     if (!isValidIsoDate(date)) next.date = 'Gunakan format YYYY-MM-DD yang valid.';
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(cleanTime)) {
+      next.time = 'Gunakan format jam HH:MM (contoh 10:00).';
+    }
     if (Object.keys(next).length > 0) {
       setErrors(next);
       return;
@@ -115,7 +121,7 @@ export default function CalendarScreen() {
     const payload = {
       title: title.trim(),
       date: date.trim(),
-      time: time.trim() || '10:00',
+      time: cleanTime,
       location: location.trim(),
       category,
       reminderEnabled: reminder,
@@ -124,6 +130,12 @@ export default function CalendarScreen() {
 
     if (editing) updateEvent(editing.id, payload);
     else addEvent(payload);
+    if (selectedDate && selectedDate !== payload.date) {
+      const [y, m] = payload.date.split('-').map(Number);
+      setViewYear(y);
+      setViewMonth(m - 1);
+      setSelectedDate(payload.date);
+    }
     setSheetOpen(false);
   };
 
@@ -314,7 +326,11 @@ export default function CalendarScreen() {
           label="Waktu"
           placeholder="10:00"
           value={time}
-          onChangeText={setTime}
+          onChangeText={(t) => {
+            setTime(t);
+            if (errors.time) setErrors((p) => ({ ...p, time: '' }));
+          }}
+          error={errors.time}
         />
         <AppInput
           label="Lokasi (Opsional)"

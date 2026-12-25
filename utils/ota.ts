@@ -14,6 +14,7 @@ export interface OtaInfo {
 export interface OtaCheckResult {
   status: 'up-to-date' | 'updated' | 'unavailable' | 'error';
   message: string;
+  fetched?: boolean;
 }
 
 async function loadUpdatesModule() {
@@ -79,6 +80,19 @@ function friendlyOtaError(err: unknown): string {
   return 'Gagal mengecek pembaruan saat ini. Pastikan koneksi internet aktif atau belum ada rilis OTA terbaru.';
 }
 
+export async function reloadPendingOtaUpdate(): Promise<OtaCheckResult> {
+  const Updates = await loadUpdatesModule();
+  if (!Updates || __DEV__ || !Updates.isEnabled) {
+    return { status: 'unavailable', message: 'Mode ini tidak menjalankan pembaruan OTA.' };
+  }
+  try {
+    await Updates.reloadAsync();
+    return { status: 'updated', message: 'Aplikasi sedang dimuat ulang.', fetched: true };
+  } catch (err) {
+    return { status: 'error', message: friendlyOtaError(err), fetched: true };
+  }
+}
+
 export async function downloadAndReloadOtaUpdate(): Promise<OtaCheckResult> {
   if (Platform.OS === 'web') {
     return {
@@ -96,13 +110,16 @@ export async function downloadAndReloadOtaUpdate(): Promise<OtaCheckResult> {
     };
   }
 
+  let didFetch = false;
   try {
     const fetched = await Updates.fetchUpdateAsync();
     if (fetched.isNew) {
+      didFetch = true;
       await Updates.reloadAsync();
       return {
         status: 'updated',
         message: 'Pembaruan diunduh dan aplikasi sedang dimuat ulang.',
+        fetched: true,
       };
     }
     return {
@@ -113,6 +130,7 @@ export async function downloadAndReloadOtaUpdate(): Promise<OtaCheckResult> {
     return {
       status: 'error',
       message: friendlyOtaError(err),
+      fetched: didFetch,
     };
   }
 }

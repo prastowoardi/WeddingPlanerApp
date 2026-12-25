@@ -25,13 +25,24 @@ export default function SeatingScreen() {
   const { state, addTable, deleteTable, assignGuestToTable } = useWedding();
 
   const [addOpen, setAddOpen] = useState(false);
-  const [assignTable, setAssignTable] = useState<SeatingTable | null>(null);
+  const [assignTableId, setAssignTableId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<SeatingTable | null>(null);
 
   const [name, setName] = useState('');
   const [capacityRaw, setCapacityRaw] = useState('8');
   const [zone, setZone] = useState('Utama');
   const [error, setError] = useState('');
+  const [assignError, setAssignError] = useState('');
+
+  const assignTable = assignTableId
+    ? state.tables.find((t) => t.id === assignTableId) ?? null
+    : null;
+  const assignUsed = assignTable
+    ? state.guests
+        .filter((g) => g.tableId === assignTable.id)
+        .reduce((sum, g) => sum + Math.max(1, g.pax), 0)
+    : 0;
+  const assignRemaining = assignTable ? assignTable.capacity - assignUsed : 0;
 
   const unassignedGuests = state.guests.filter((g) => !g.tableId);
   const totalSeats = state.tables.reduce((sum, t) => sum + t.capacity, 0);
@@ -44,8 +55,12 @@ export default function SeatingScreen() {
       setError('Nama meja wajib diisi.');
       return;
     }
-    const capacity = Math.max(1, Number.parseInt(capacityRaw.replace(/[^\d]/g, ''), 10) || 8);
-    addTable({ name: name.trim(), capacity, zone: zone.trim() || 'Utama' });
+    const parsedCap = Number.parseInt(capacityRaw.replace(/[^\d]/g, ''), 10);
+    if (!Number.isFinite(parsedCap) || parsedCap < 1 || parsedCap > 100) {
+      setError('Kapasitas meja harus antara 1 sampai 100 kursi.');
+      return;
+    }
+    addTable({ name: name.trim(), capacity: parsedCap, zone: zone.trim() || 'Utama' });
     setName('');
     setCapacityRaw('8');
     setZone('Utama');
@@ -54,12 +69,17 @@ export default function SeatingScreen() {
   };
 
   const handleExport = async () => {
-    const lines = state.tables.map((t) => {
-      const seated = state.guests.filter((g) => g.tableId === t.id);
-      const guestNames = seated.length > 0 ? seated.map((g) => `${g.name} (${g.pax})`).join(', ') : 'Kosong';
-      return `${t.name} [${t.zone}, kapasitas ${t.capacity}]: ${guestNames}`;
-    });
-    await Share.share({ message: `Denah Meja Wedding Planner\n\n${lines.join('\n')}` });
+    if (state.tables.length === 0) return;
+    try {
+      const lines = state.tables.map((t) => {
+        const seated = state.guests.filter((g) => g.tableId === t.id);
+        const guestNames = seated.length > 0 ? seated.map((g) => `${g.name} (${g.pax})`).join(', ') : 'Kosong';
+        return `${t.name} [${t.zone}, kapasitas ${t.capacity}]: ${guestNames}`;
+      });
+      await Share.share({ message: `Denah Meja Wedding Planner\n\n${lines.join('\n')}` });
+    } catch {
+      // Cancelled or unavailable
+    }
   };
 
   return (
@@ -168,7 +188,10 @@ export default function SeatingScreen() {
                     label="Tempatkan Tamu"
                     variant="secondary"
                     fullWidth={false}
-                    onPress={() => setAssignTable(table)}
+                    onPress={() => {
+                      setAssignError('');
+                      setAssignTableId(table.id);
+                    }}
                     icon={<UserPlus size={15} color={Colors.primaryButton} />}
                     style={styles.assignBtn}
                   />
@@ -220,34 +243,56 @@ export default function SeatingScreen() {
 
       <BottomSheet
         visible={Boolean(assignTable)}
-        onClose={() => setAssignTable(null)}
+        onClose={() => {
+          setAssignError('');
+          setAssignTableId(null);
+        }}
         title={`Tempatkan di ${assignTable?.name ?? ''}`}
       >
-        <SectionLabel title="TAMU BELUM DITEMPATKAN" />
+        <SectionLabel
+          title={`TAMU BELUM DITEMPATKAN · SISA ${Math.max(0, assignRemaining)} KURSI`}
+        />
+        {assignError ? (
+          <Text style={[Typography.caption, { color: Colors.errorText, marginBottom: Spacing.sm }]}>
+            {assignError}
+          </Text>
+        ) : null}
         {unassignedGuests.length === 0 ? (
           <Text style={Typography.body}>
             Semua tamu sudah memiliki meja, atau daftar tamu masih kosong.
           </Text>
         ) : (
           <View style={styles.pickList}>
-            {unassignedGuests.map((guest) => (
-              <Pressable
-                key={guest.id}
-                onPress={() => {
-                  if (assignTable) assignGuestToTable(guest.id, assignTable.id);
-                }}
-                accessibilityRole="button"
-                style={styles.pickRow}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={Typography.bodyMedium}>{guest.name}</Text>
-                  <Text style={Typography.caption}>
-                    {guest.group} | {guest.pax} orang
-                  </Text>
-                </View>
-                <UserPlus size={18} color={Colors.primaryButton} />
-              </Pressable>
-            ))}
+            {unassignedGuests.map((guest) => {
+              const guestPax = Math.max(1, guest.pax);
+              const fits = guestPax <= assignRemaining;
+              return (
+                <Pressable
+                  key={guest.id}
+                  onPress={() => {
+                    if (!assignTable) return;
+                    if (!fits) {
+                      setAssignError(
+                        `Kapasitas ${assignTable.name} tidak cukup untuk ${guest.name} (${guestPax} org, sisa ${Math.max(0, assignRemaining)} kursi).`
+                      );
+                      return;
+                    }
+                    setAssignError('');
+                    assignGuestToTable(guest.id, assignTable.id);
+                  }}
+                  accessibilityRole="button"
+                  style={[styles.pickRow, !fits && { opacity: 0.55 }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={Typography.bodyMedium}>{guest.name}</Text>
+                    <Text style={Typography.caption}>
+                      {guest.group} | {guestPax} orang{!fits ? ' · melebihi sisa kursi' : ''}
+                    </Text>
+                  </View>
+                  <UserPlus size={18} color={fits ? Colors.primaryButton : Colors.textSecondary} />
+                </Pressable>
+              );
+            })}
           </View>
         )}
       </BottomSheet>

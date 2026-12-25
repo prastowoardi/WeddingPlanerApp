@@ -83,12 +83,13 @@ export default function VendorsScreen() {
   const toggleCompare = (id: string) => {
     setCompareHint('');
     setCompareIds((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= 3) {
+      const alive = prev.filter((x) => state.vendors.some((v) => v.id === x));
+      if (alive.includes(id)) return alive.filter((x) => x !== id);
+      if (alive.length >= 3) {
         setCompareHint('Maksimal 3 vendor dapat dibandingkan sekaligus.');
-        return prev;
+        return alive;
       }
-      return [...prev, id];
+      return [...alive, id];
     });
   };
 
@@ -111,7 +112,7 @@ export default function VendorsScreen() {
     setName(v.name);
     setCategory(v.category);
     setLocation(v.location);
-    setPriceRaw(formatNumberInput(String(v.priceStart)));
+    setPriceRaw(formatNumberInput(String(Math.round(v.priceStart))));
     setPackageSummary(v.packageSummary);
     setContact(v.contact);
     setBookingStatus(v.bookingStatus);
@@ -178,17 +179,17 @@ export default function VendorsScreen() {
           ))}
         </ScrollView>
 
-        {compareIds.length >= 1 ? (
+        {compareItems.length >= 1 ? (
           <Card tone="sage" elevated={false} style={styles.compareBar}>
             <View style={{ flex: 1 }}>
               <Text style={Typography.bodyMedium}>
-                {compareIds.length}/3 vendor dipilih
+                {compareItems.length}/3 vendor dipilih
               </Text>
               <Text style={Typography.caption}>
-                {compareHint || (compareIds.length < 2 ? 'Pilih minimal 1 vendor lagi.' : 'Siap dibandingkan berdampingan.')}
+                {compareHint || (compareItems.length < 2 ? 'Pilih minimal 1 vendor lagi.' : 'Siap dibandingkan berdampingan.')}
               </Text>
             </View>
-            {compareIds.length >= 2 ? (
+            {compareItems.length >= 2 ? (
               <AppButton
                 label="Bandingkan"
                 onPress={() => setCompareOpen(true)}
@@ -475,11 +476,12 @@ export default function VendorsScreen() {
       <ConfirmDialog
         visible={Boolean(deleting)}
         title="Hapus Vendor?"
-        message={`Vendor "${deleting?.name ?? ''}" akan dihapus dari daftar Anda.`}
+        message={deleting ? `Vendor "${deleting.name}" akan dihapus dari daftar Anda.` : 'Vendor akan dihapus dari daftar Anda.'}
         onCancel={() => setDeleting(null)}
         onConfirm={() => {
           if (deleting) {
             deleteVendor(deleting.id);
+            setCompareHint('');
             setCompareIds((prev) => prev.filter((id) => id !== deleting.id));
           }
           setDeleting(null);

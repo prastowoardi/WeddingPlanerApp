@@ -324,7 +324,6 @@ const styles = StyleSheet.create({
   },
   gridCard: {
     width: '47.5%',
-    flexGrow: 1,
     backgroundColor: Colors.surface,
     borderRadius: Radius.lg,
     borderWidth: 1,

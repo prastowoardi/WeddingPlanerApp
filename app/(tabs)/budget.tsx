@@ -75,8 +75,11 @@ export default function BudgetScreen() {
   const byCategory = useMemo(() => {
     const map = new Map<TaskCategory, number>();
     for (const exp of state.expenses) {
-      const value = exp.status === 'Lunas' ? exp.amount : exp.paidAmount;
-      map.set(exp.category, (map.get(exp.category) ?? 0) + Math.max(0, value));
+      const amt = Number.isFinite(exp.amount) ? Math.max(0, exp.amount) : 0;
+      const paid = Number.isFinite(exp.paidAmount) ? Math.max(0, exp.paidAmount) : 0;
+      const value =
+        exp.status === 'Lunas' ? amt : exp.status === 'Belum Dibayar' ? 0 : Math.min(paid, amt);
+      map.set(exp.category, (map.get(exp.category) ?? 0) + value);
     }
     return Array.from(map.entries())
       .filter(([, val]) => val > 0)
@@ -104,8 +107,8 @@ export default function BudgetScreen() {
     setEditing(item);
     setTitle(item.title);
     setCategory(item.category);
-    setAmountRaw(formatNumberInput(String(item.amount)));
-    setPaidRaw(formatNumberInput(String(item.paidAmount)));
+    setAmountRaw(formatNumberInput(String(Math.round(item.amount))));
+    setPaidRaw(formatNumberInput(String(Math.round(item.paidAmount))));
     setStatus(item.status);
     setDate(item.date);
     setNotes(item.notes ?? '');
@@ -120,7 +123,10 @@ export default function BudgetScreen() {
     const next: Record<string, string> = {};
     if (!title.trim()) next.title = 'Nama pengeluaran wajib diisi.';
     if (amount <= 0) next.amount = 'Nominal harus lebih dari Rp 0.';
-    if (status === 'DP' && paid > amount) next.paid = 'Jumlah DP tidak boleh melebihi total tagihan.';
+    if (status === 'DP') {
+      if (paid <= 0) next.paid = 'Jumlah DP harus lebih dari Rp 0.';
+      else if (paid >= amount) next.paid = 'Jumlah DP harus lebih kecil dari total tagihan (pilih Lunas jika sudah penuh).';
+    }
     if (!isValidIsoDate(date)) next.date = 'Gunakan format YYYY-MM-DD yang valid.';
     if (Object.keys(next).length > 0) {
       setErrors(next);
@@ -170,7 +176,7 @@ export default function BudgetScreen() {
             </View>
             <Pressable
               onPress={() => {
-                setTargetInput(formatNumberInput(String(totalTarget)));
+                setTargetInput(formatNumberInput(String(Math.round(totalTarget))));
                 setBudgetErr('');
                 setBudgetModal(true);
               }}
@@ -277,7 +283,12 @@ export default function BudgetScreen() {
         ) : (
           <View style={styles.txList}>
             {filteredExpenses.map((item) => {
-              const paidDisplay = item.status === 'Lunas' ? item.amount : item.paidAmount;
+              const paidDisplay =
+                item.status === 'Lunas'
+                  ? item.amount
+                  : item.status === 'Belum Dibayar'
+                    ? 0
+                    : Math.min(Math.max(0, item.paidAmount), Math.max(0, item.amount));
               return (
                 <Card key={item.id} style={styles.txCard}>
                   <Pressable
@@ -451,7 +462,7 @@ export default function BudgetScreen() {
       <ConfirmDialog
         visible={Boolean(deleting)}
         title="Hapus Transaksi?"
-        message={`Pengeluaran "${deleting?.title ?? ''}" akan dihapus dari catatan anggaran.`}
+        message={deleting ? `Pengeluaran "${deleting.title}" akan dihapus dari catatan anggaran.` : 'Pengeluaran akan dihapus dari catatan anggaran.'}
         onCancel={() => setDeleting(null)}
         onConfirm={() => {
           if (deleting) deleteExpense(deleting.id);

@@ -1,11 +1,16 @@
 import type { TaskItem, VendorItem } from '@/types/wedding';
-import { addDaysIso, generateId, toIsoDate } from '@/utils/format';
+import { addDaysIso, generateId, isValidIsoDate, toIsoDate } from '@/utils/format';
 
 export function buildStarterChecklist(weddingDate: string): TaskItem[] {
   const today = toIsoDate(new Date());
+  const validWedding = isValidIsoDate(weddingDate);
   const dateOr = (offsetFromWedding: number, fallbackFromToday: number) => {
+    if (!validWedding) return addDaysIso(today, fallbackFromToday);
     const candidate = addDaysIso(weddingDate, offsetFromWedding);
-    return candidate >= today ? candidate : addDaysIso(today, fallbackFromToday);
+    if (candidate >= today) return candidate;
+    const fallback = addDaysIso(today, fallbackFromToday);
+    if (weddingDate >= today && fallback > weddingDate) return weddingDate;
+    return fallback;
   };
 
   return [

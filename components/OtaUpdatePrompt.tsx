@@ -1,7 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { ConfirmDialog } from '@/components/UI';
-import { downloadAndReloadOtaUpdate, isOtaUpdateAvailable } from '@/utils/ota';
+import {
+  downloadAndReloadOtaUpdate,
+  isOtaUpdateAvailable,
+  reloadPendingOtaUpdate,
+} from '@/utils/ota';
 
 /**
  * Checks for an OTA bundle once on app launch and asks the user before
@@ -11,6 +15,7 @@ export function OtaUpdatePrompt() {
   const [visible, setVisible] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const downloadedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -27,9 +32,13 @@ export function OtaUpdatePrompt() {
   }, []);
 
   const handleConfirm = async () => {
+    if (downloading) return;
     setErrorMsg(null);
     setDownloading(true);
-    const res = await downloadAndReloadOtaUpdate();
+    const res = downloadedRef.current
+      ? await reloadPendingOtaUpdate()
+      : await downloadAndReloadOtaUpdate();
+    if (res.fetched) downloadedRef.current = true;
     setDownloading(false);
     if (res.status === 'error') {
       setErrorMsg(res.message);

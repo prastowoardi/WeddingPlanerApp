@@ -36,14 +36,39 @@ const args = process.argv.slice(2);
 const noBump = args.includes('--no-bump');
 const bumpMinor = args.includes('--minor');
 const bumpMajor = args.includes('--major');
-const branchArg = args.find((arg) => arg.startsWith('--branch=') || arg.startsWith('-b='));
-const messageArg = args.find((arg) => arg.startsWith('--message=') || arg.startsWith('-m='));
-const versionArg = args.find((arg) => arg.startsWith('--version=') || arg.startsWith('-v='));
-const positionalMsg = args.filter((arg) => !arg.startsWith('-')).join(' ');
+
+function getFlagValue(flagNames) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    for (const name of flagNames) {
+      if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1).trim();
+      if (arg === name && args[i + 1] && !args[i + 1].startsWith('-')) {
+        return args[i + 1].trim();
+      }
+    }
+  }
+  return null;
+}
+
+const flagsWithValue = new Set(['--branch', '-b', '--message', '-m', '--version', '-v']);
+const positionalParts = [];
+for (let i = 0; i < args.length; i += 1) {
+  const arg = args[i];
+  if (flagsWithValue.has(arg)) {
+    i += 1;
+    continue;
+  }
+  if (!arg.startsWith('-')) positionalParts.push(arg);
+}
+
+const branchVal = getFlagValue(['--branch', '-b']);
+const messageVal = getFlagValue(['--message', '-m']);
+const versionVal = getFlagValue(['--version', '-v']);
+const positionalMsg = positionalParts.join(' ');
 
 let nextVersion = currentVersion;
-if (versionArg) {
-  nextVersion = versionArg.split('=')[1].trim();
+if (versionVal) {
+  nextVersion = versionVal;
 } else if (!noBump) {
   const parts = currentVersion.split('.').map((n) => parseInt(n, 10) || 0);
   while (parts.length < 3) parts.push(0);
@@ -60,8 +85,8 @@ if (versionArg) {
   nextVersion = parts.join('.');
 }
 
-const branch = branchArg ? branchArg.split('=')[1].trim() : 'production';
-const rawMessage = messageArg ? messageArg.slice(messageArg.indexOf('=') + 1).trim() : positionalMsg;
+const branch = branchVal || 'production';
+const rawMessage = messageVal || positionalMsg;
 const message = rawMessage || `Wedding Planner OTA v${nextVersion}`;
 
 console.log(`\nPublish OTA Wedding Planner`);
@@ -88,11 +113,15 @@ const channelCheck = runNpx(['eas-cli', 'channel:view', branch], {
 
 if (channelCheck.status !== 0) {
   console.log(`Membuat channel EAS "${branch}"...`);
-  runNpx(['eas-cli', 'channel:create', branch, '--non-interactive'], {
+  const createRes = runNpx(['eas-cli', 'channel:create', branch, '--non-interactive'], {
     cwd: projectRoot,
     env,
     stdio: 'inherit',
   });
+  if (createRes.status !== 0) {
+    console.error(`\nGagal membuat channel EAS "${branch}". Publish dibatalkan.`);
+    process.exit(createRes.status || 1);
+  }
 }
 
 const validEnvs = new Set(['production', 'preview', 'development']);

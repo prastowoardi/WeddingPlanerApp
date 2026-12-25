@@ -32,22 +32,24 @@ export default function InvitationScreen() {
 
   const buildShareMessage = () => {
     const dateLine = wedding ? formatDateID(wedding.weddingDate) : 'Tanggal Acara';
-    const parts = [
-      inv.greeting,
-      coupleTitle,
-      '',
-      inv.message,
-      '',
-      `Tanggal: ${dateLine}`,
-      `Waktu: ${inv.eventTime}`,
-      `Lokasi: ${inv.venueName || wedding?.location || '-'}`,
-      inv.venueAddress ? `Alamat: ${inv.venueAddress}` : '',
-      inv.mapsUrl ? `Peta: ${inv.mapsUrl}` : '',
-      inv.rsvpEnabled ? 'Mohon konfirmasi kehadiran Anda (RSVP) dengan membalas pesan ini.' : '',
-      '',
-      inv.closingText,
-    ];
-    return parts.filter(Boolean).join('\n');
+    const safeMapsUrl = /^https?:\/\//i.test(inv.mapsUrl.trim()) ? inv.mapsUrl.trim() : '';
+    const locLine = inv.venueName.trim() || wedding?.location.trim() || '-';
+    const paragraphs = [
+      [inv.greeting.trim(), coupleTitle].filter(Boolean).join('\n'),
+      inv.message.trim(),
+      [
+        `Tanggal: ${dateLine}`,
+        inv.eventTime.trim() ? `Waktu: ${inv.eventTime.trim()}` : '',
+        `Lokasi: ${locLine}`,
+        inv.venueAddress.trim() ? `Alamat: ${inv.venueAddress.trim()}` : '',
+        safeMapsUrl ? `Peta: ${safeMapsUrl}` : '',
+        inv.rsvpEnabled ? 'Mohon konfirmasi kehadiran Anda (RSVP) dengan membalas pesan ini.' : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      inv.closingText.trim(),
+    ].filter(Boolean);
+    return paragraphs.join('\n\n');
   };
 
   const handleShare = async () => {

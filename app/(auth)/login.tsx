@@ -11,8 +11,8 @@ import { isValidEmail } from '@/utils/format';
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { state, loginAccount } = useWedding();
-  const [email, setEmail] = useState(state.user?.email ?? '');
+  const { state, isCloudEnabled, loginAccount } = useWedding();
+  const [email, setEmail] = useState(isCloudEnabled ? '' : (state.user?.email ?? ''));
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -37,7 +37,7 @@ export default function LoginScreen() {
     }
 
     setErrors({});
-    if (state.wedding) router.replace('/(tabs)');
+    if (res.hasWedding) router.replace('/(tabs)');
     else router.replace('/(auth)/setup');
   };
 

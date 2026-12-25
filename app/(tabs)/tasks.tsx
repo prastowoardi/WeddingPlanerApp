@@ -74,7 +74,7 @@ export default function TasksScreen() {
         if (q && !`${t.title} ${t.category} ${t.assignee}`.toLowerCase().includes(q)) return false;
         return true;
       })
-      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+      .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''));
   }, [state.tasks, statusFilter, categoryFilter, query]);
 
   const overdueTasks = filtered.filter(
@@ -416,7 +416,7 @@ export default function TasksScreen() {
       <ConfirmDialog
         visible={Boolean(deleting)}
         title="Hapus Tugas?"
-        message={`Tugas "${deleting?.title ?? ''}" akan dihapus dari checklist Anda.`}
+        message={deleting ? `Tugas "${deleting.title}" akan dihapus dari checklist Anda.` : 'Tugas akan dihapus dari checklist Anda.'}
         onCancel={() => setDeleting(null)}
         onConfirm={() => {
           if (deleting) deleteTask(deleting.id);

@@ -7,9 +7,16 @@ create table if not exists public.wedding_workspaces (
   owner_id uuid not null references auth.users (id) on delete cascade,
   state_json jsonb not null default '{}'::jsonb,
   revision bigint not null default 1,
-  updated_by uuid references auth.users (id),
+  updated_by uuid references auth.users (id) on delete set null,
   updated_at timestamptz not null default now()
 );
+
+-- Pastikan FK updated_by sudah ON DELETE SET NULL pada tabel yang dibuat sebelumnya
+alter table public.wedding_workspaces
+  drop constraint if exists wedding_workspaces_updated_by_fkey;
+alter table public.wedding_workspaces
+  add constraint wedding_workspaces_updated_by_fkey
+  foreign key (updated_by) references auth.users (id) on delete set null;
 
 create table if not exists public.wedding_members (
   wedding_id uuid not null references public.wedding_workspaces (id) on delete cascade,
@@ -41,7 +48,33 @@ as $$
     where wedding_id = p_wedding_id and user_id = auth.uid()
   );
 $$;
+revoke all on function public.is_wedding_member(uuid) from public, anon;
 grant execute on function public.is_wedding_member(uuid) to authenticated;
+
+-- Cegah Partner membajak owner_id, id, atau mengubah invite_code
+create or replace function public.protect_wedding_workspace_columns()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.id is distinct from old.id then
+    raise exception 'ID workspace tidak dapat diubah.';
+  end if;
+  if new.owner_id is distinct from old.owner_id then
+    raise exception 'Pemilik workspace tidak dapat diubah.';
+  end if;
+  if new.invite_code is distinct from old.invite_code and auth.uid() is distinct from old.owner_id then
+    raise exception 'Hanya pemilik workspace yang dapat mengganti kode undangan.';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists trg_protect_wedding_workspace_columns on public.wedding_workspaces;
+create trigger trg_protect_wedding_workspace_columns
+  before update on public.wedding_workspaces
+  for each row execute function public.protect_wedding_workspace_columns();
 
 -- Policy wedding_workspaces
 drop policy if exists "members can read workspace" on public.wedding_workspaces;
@@ -139,6 +172,7 @@ begin
 end;
 $$;
 
+revoke all on function public.join_wedding_by_code(text, text) from public, anon;
 grant execute on function public.join_wedding_by_code(text, text) to authenticated;
 
 -- Aktifkan Realtime agar perubahan di Device A langsung masuk ke Device B

@@ -3,6 +3,7 @@ import { Home, ListChecks, Store, UserRound, Wallet } from 'lucide-react-native'
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
@@ -122,15 +123,20 @@ function AnimatedWaveBackdrop({
   initialX: number;
 }) {
   const [cx, setCx] = useState(initialX);
+  const lastCxRef = useRef(initialX);
 
   // Sync only when bar width initializes or resizes; tab switches animate smoothly via animX
   useEffect(() => {
+    lastCxRef.current = initialX;
     setCx(initialX);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [svgWidth]);
 
   useEffect(() => {
     const id = animX.addListener(({ value }) => {
+      // Skip sub-pixel spring tail frames to avoid redundant SVG path rebuilds on JS thread.
+      if (Math.abs(value - lastCxRef.current) < 0.6) return;
+      lastCxRef.current = value;
       setCx(value);
     });
     return () => {
@@ -211,10 +217,27 @@ function AnimatedWaveBackdrop({
 export function NeonWaveTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const [svgWidth, setSvgWidth] = useState(0);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const reduceMotion = useReduceMotion();
 
   const animX = useRef(new Animated.Value(0)).current;
   const hasInitializedRef = useRef(false);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setKeyboardOpen(true)
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardOpen(false)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const count = state.routes.length;
   const innerWidth = Math.max(0, svgWidth - TAB_INSET * 2);
@@ -244,14 +267,15 @@ export function NeonWaveTabBar({ state, descriptors, navigation }: BottomTabBarP
   const handleLayout = (e: LayoutChangeEvent) => {
     const nextW = Math.round(e.nativeEvent.layout.width);
     if (nextW > 0 && nextW !== svgWidth) {
-      setSvgWidth(nextW);
       const iw = Math.max(0, nextW - TAB_INSET * 2);
       const tw = count > 0 ? iw / count : 0;
       const initX = TAB_INSET + tw * state.index + tw / 2;
-      hasInitializedRef.current = true;
       animX.setValue(initX);
+      setSvgWidth(nextW);
     }
   };
+
+  if (keyboardOpen) return null;
 
   const bottomOffset = Math.max(insets.bottom, Platform.OS === 'android' ? 8 : 10);
   const svgHeight = PAD_TOP + BAR_HEIGHT + PAD_BOTTOM;
@@ -261,7 +285,10 @@ export function NeonWaveTabBar({ state, descriptors, navigation }: BottomTabBarP
       pointerEvents="box-none"
       style={[styles.outerWrap, { paddingBottom: bottomOffset }]}
     >
-      <View style={[styles.barContainer, { height: svgHeight }]} onLayout={handleLayout}>
+      <View
+        style={[styles.barContainer, { height: svgHeight, opacity: svgWidth > 0 ? 1 : 0 }]}
+        onLayout={handleLayout}
+      >
         <AnimatedWaveBackdrop
           svgWidth={svgWidth}
           svgHeight={svgHeight}
