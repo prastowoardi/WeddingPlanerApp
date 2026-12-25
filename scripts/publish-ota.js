@@ -95,8 +95,11 @@ if (channelCheck.status !== 0) {
   });
 }
 
+const validEnvs = new Set(['production', 'preview', 'development']);
+const envArgs = validEnvs.has(branch) ? ['--environment', branch] : [];
+
 const result = runNpx(
-  ['eas-cli', 'update', '--branch', branch, '--message', message, '--clear-cache'],
+  ['eas-cli', 'update', '--branch', branch, ...envArgs, '--message', message, '--clear-cache'],
   {
     cwd: projectRoot,
     env,

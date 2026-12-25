@@ -5,8 +5,8 @@
   "private": true,
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
     "web": "expo start --web",
     "export": "expo export",
     "export:web": "expo export --platform web",
@@ -17,6 +17,8 @@
     "ota:prod": "node ./scripts/publish-ota.js",
     "ota:preview": "node ./scripts/publish-ota.js --branch=preview",
     "build:eas:android": "eas build --platform android --profile production",
+    "build:eas:aab": "eas build --platform android --profile production-aab",
+    "submit:eas:android": "eas submit --platform android --profile production",
     "build:eas:ios": "eas build --platform ios --profile production",
     "build:eas:preview": "eas build --platform all --profile preview"
   },

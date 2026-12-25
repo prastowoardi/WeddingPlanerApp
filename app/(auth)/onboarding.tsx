@@ -1,7 +1,18 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Check, Heart, Users, Wallet } from 'lucide-react-native';
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 
 import { Screen } from '@/components/Screen';
 import { AppButton, ProgressBar } from '@/components/UI';
@@ -116,10 +127,57 @@ function SlidePreview({ kind }: { kind: 'countdown' | 'budget' | 'collab' }) {
 export default function OnboardingScreen() {
   const router = useRouter();
   const { completeOnboarding } = useWedding();
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollX = useRef(new Animated.Value(0)).current;
   const [step, setStep] = useState(0);
+  const [pagerWidth, setPagerWidth] = useState(0);
+  const [reduceMotion, setReduceMotion] = useState(false);
 
-  const current = SLIDES[step];
   const isLast = step === SLIDES.length - 1;
+
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((enabled) => {
+        if (active) setReduceMotion(Boolean(enabled));
+      })
+      .catch(() => {});
+    const sub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (enabled) => {
+      setReduceMotion(Boolean(enabled));
+    });
+    return () => {
+      active = false;
+      sub?.remove?.();
+    };
+  }, []);
+
+  const goToStep = (nextIndex: number) => {
+    const clamped = Math.max(0, Math.min(SLIDES.length - 1, nextIndex));
+    setStep(clamped);
+    if (pagerWidth > 0) {
+      scrollRef.current?.scrollTo({
+        x: clamped * pagerWidth,
+        animated: !reduceMotion,
+      });
+    }
+  };
+
+  const handleLayout = (e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    if (w > 0 && w !== pagerWidth) {
+      setPagerWidth(w);
+      requestAnimationFrame(() => {
+        scrollRef.current?.scrollTo({ x: step * w, animated: false });
+      });
+    }
+  };
+
+  const handleMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (pagerWidth <= 0) return;
+    const index = Math.round(e.nativeEvent.contentOffset.x / pagerWidth);
+    const clamped = Math.max(0, Math.min(SLIDES.length - 1, index));
+    setStep(clamped);
+  };
 
   const goRegister = () => {
     completeOnboarding();
@@ -137,7 +195,7 @@ export default function OnboardingScreen() {
         <View style={styles.topRow}>
           {step > 0 ? (
             <Pressable
-              onPress={() => setStep((s) => s - 1)}
+              onPress={() => goToStep(step - 1)}
               accessibilityRole="button"
               accessibilityLabel="Kembali ke slide sebelumnya"
               style={styles.backBtn}
@@ -162,33 +220,143 @@ export default function OnboardingScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.center}>
-          <SlidePreview kind={current.kind} />
+        <View style={styles.pagerWrap} onLayout={handleLayout}>
+          {pagerWidth > 0 ? (
+            <Animated.ScrollView
+              ref={scrollRef}
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              decelerationRate="fast"
+              scrollEventThrottle={16}
+              onMomentumScrollEnd={handleMomentumEnd}
+              onScroll={Animated.event(
+                [{ nativeEvent: { contentOffset: { x: scrollX } } }],
+                { useNativeDriver: true }
+              )}
+            >
+              {SLIDES.map((slide, idx) => {
+                const inputRange = [
+                  (idx - 1) * pagerWidth,
+                  idx * pagerWidth,
+                  (idx + 1) * pagerWidth,
+                ];
 
-          <Text style={styles.eyebrow}>{current.eyebrow}</Text>
-          <Text style={styles.title}>{current.title}</Text>
-          <Text style={styles.description}>{current.description}</Text>
+                const cardAnimStyle = reduceMotion
+                  ? undefined
+                  : {
+                      opacity: scrollX.interpolate({
+                        inputRange,
+                        outputRange: [0.35, 1, 0.35],
+                        extrapolate: 'clamp',
+                      }),
+                      transform: [
+                        {
+                          translateX: scrollX.interpolate({
+                            inputRange,
+                            outputRange: [pagerWidth * 0.16, 0, -pagerWidth * 0.16],
+                            extrapolate: 'clamp',
+                          }),
+                        },
+                        {
+                          scale: scrollX.interpolate({
+                            inputRange,
+                            outputRange: [0.9, 1, 0.9],
+                            extrapolate: 'clamp',
+                          }),
+                        },
+                      ],
+                    };
+
+                const textAnimStyle = reduceMotion
+                  ? undefined
+                  : {
+                      opacity: scrollX.interpolate({
+                        inputRange,
+                        outputRange: [0.15, 1, 0.15],
+                        extrapolate: 'clamp',
+                      }),
+                      transform: [
+                        {
+                          translateY: scrollX.interpolate({
+                            inputRange,
+                            outputRange: [20, 0, -10],
+                            extrapolate: 'clamp',
+                          }),
+                        },
+                      ],
+                    };
+
+                return (
+                  <View key={slide.title} style={[styles.slide, { width: pagerWidth }]}>
+                    <Animated.View style={[styles.previewOuter, cardAnimStyle]}>
+                      <SlidePreview kind={slide.kind} />
+                    </Animated.View>
+                    <Animated.View style={[styles.copyBlock, textAnimStyle]}>
+                      <Text style={styles.eyebrow}>{slide.eyebrow}</Text>
+                      <Text style={styles.title}>{slide.title}</Text>
+                      <Text style={styles.description}>{slide.description}</Text>
+                    </Animated.View>
+                  </View>
+                );
+              })}
+            </Animated.ScrollView>
+          ) : null}
 
           <View style={styles.dots} accessibilityLabel={`Slide ${step + 1} dari ${SLIDES.length}`}>
-            {SLIDES.map((s, idx) => (
-              <Pressable
-                key={s.title}
-                onPress={() => setStep(idx)}
-                accessibilityRole="button"
-                accessibilityLabel={`Ke slide ${idx + 1}`}
-                accessibilityState={{ selected: idx === step }}
-                style={styles.dotHit}
-              >
-                <View style={[styles.dot, idx === step && styles.dotActive]} />
-              </Pressable>
-            ))}
+            {SLIDES.map((s, idx) => {
+              const dotInput =
+                pagerWidth > 0
+                  ? [(idx - 1) * pagerWidth, idx * pagerWidth, (idx + 1) * pagerWidth]
+                  : [0, 1, 2];
+
+              const dotAnimStyle =
+                pagerWidth > 0 && !reduceMotion
+                  ? {
+                      opacity: scrollX.interpolate({
+                        inputRange: dotInput,
+                        outputRange: [0.35, 1, 0.35],
+                        extrapolate: 'clamp',
+                      }),
+                      transform: [
+                        {
+                          scaleX: scrollX.interpolate({
+                            inputRange: dotInput,
+                            outputRange: [1, 2.6, 1],
+                            extrapolate: 'clamp',
+                          }),
+                        },
+                      ],
+                    }
+                  : undefined;
+
+              return (
+                <Pressable
+                  key={s.title}
+                  onPress={() => goToStep(idx)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ke slide ${idx + 1}`}
+                  accessibilityState={{ selected: idx === step }}
+                  style={styles.dotHit}
+                >
+                  <Animated.View
+                    style={[
+                      styles.dot,
+                      idx === step && styles.dotActive,
+                      reduceMotion && idx === step && styles.dotActiveReduced,
+                      dotAnimStyle,
+                    ]}
+                  />
+                </Pressable>
+              );
+            })}
           </View>
         </View>
 
         <View style={styles.footer}>
           <AppButton
             label={isLast ? 'Mulai Buat Akun' : 'Lanjut'}
-            onPress={() => (isLast ? goRegister() : setStep((prev) => prev + 1))}
+            onPress={() => (isLast ? goRegister() : goToStep(step + 1))}
           />
           <AppButton
             label="Sudah punya akun? Masuk"
@@ -250,9 +418,19 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.primaryDark,
   },
-  center: {
+  pagerWrap: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  slide: {
+    flex: 1,
     alignItems: 'center',
-    paddingHorizontal: Spacing.xs,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.sm,
+  },
+  previewOuter: {
+    width: '100%',
+    alignItems: 'center',
   },
   previewHero: {
     width: '100%',
@@ -350,6 +528,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  copyBlock: {
+    alignItems: 'center',
+  },
   eyebrow: {
     fontFamily: Fonts.bold,
     fontSize: 11,
@@ -372,10 +553,11 @@ const styles = StyleSheet.create({
   dots: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: Spacing.lg,
+    justifyContent: 'center',
+    marginBottom: Spacing.lg,
   },
   dotHit: {
-    minWidth: 28,
+    minWidth: 32,
     minHeight: 44,
     alignItems: 'center',
     justifyContent: 'center',
@@ -387,8 +569,10 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.borderStrong,
   },
   dotActive: {
-    width: 24,
     backgroundColor: Colors.primaryButton,
+  },
+  dotActiveReduced: {
+    width: 24,
   },
   footer: {
     gap: Spacing.xs,

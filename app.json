@@ -14,7 +14,7 @@
     "splash": {
       "image": "./assets/images/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#F5F2EC"
+      "backgroundColor": "#F7F2EA"
     },
     "ios": {
       "supportsTablet": true,
@@ -30,11 +30,13 @@
       "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundColor": "#F5F2EC"
+        "backgroundColor": "#F7F2EA"
       },
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_IMAGES"
+      ],
+      "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ]
     },
@@ -53,14 +55,15 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 160,
           "resizeMode": "contain",
-          "backgroundColor": "#F5F2EC"
+          "backgroundColor": "#F7F2EA"
         }
       ],
       [
         "expo-image-picker",
         {
           "photosPermission": "Wedding Planner memerlukan akses galeri untuk menambahkan foto pasangan dan referensi moodboard.",
-          "cameraPermission": "Wedding Planner memerlukan akses kamera untuk memotret referensi pernikahan atau dokumen."
+          "cameraPermission": "Wedding Planner memerlukan akses kamera untuk memotret referensi pernikahan atau dokumen.",
+          "microphonePermission": false
         }
       ]
     ],
@@ -72,6 +75,7 @@
       "enabled": true,
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0,
+      "url": "https://u.expo.dev/85818a03-188b-44a1-bc26-e56a1b50fcfe",
       "requestHeaders": {
         "expo-channel-name": "production"
       }
